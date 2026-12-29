@@ -25,3 +25,6 @@ npm-debug.log*
 
 # local editor and agent settings
 .claude/
+
+.vercel
+.env*

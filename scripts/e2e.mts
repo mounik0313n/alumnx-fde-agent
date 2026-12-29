@@ -39,7 +39,8 @@ async function ask(cookie: string, message: string, file?: { path: string; type:
   const meta = events.find((e) => e.type === "meta") as { conversationId?: string; assistantMessageId?: string } | undefined;
   if (meta?.conversationId) created.push({ cookie, id: meta.conversationId });
   const text = events.reduce((s, e) => (e.type === "delta" ? s + String(e.text) : e.type === "replace" ? String(e.text) : s), "");
-  return { status: res.status, raw, events, meta, text, ms: Date.now() - t, done: events.find((e) => e.type === "done") as Ev | undefined };
+  const error = events.find((e) => e.type === "error")?.message as string | undefined;
+  return { status: res.status, raw, events, meta, text, error, ms: Date.now() - t, done: events.find((e) => e.type === "done") as Ev | undefined };
 }
 const leaks = (t: string) => INTERNALS.filter((f) => t.includes(f));
 
@@ -65,7 +66,8 @@ try {
   if (cand.cookie) {
     const kb = await ask(cand.cookie, "How much does the AI FDE Accelerator cost?");
     const cites = (kb.done?.citations as unknown[] | undefined)?.length ?? 0;
-    check("KB answer streams and finishes", kb.status === 200 && !!kb.done && kb.text.length > 20, `${kb.ms} ms`);
+    // An "AI usage limit" error means Gemini's quota is spent (external): still a failure users would see, named as such.
+    check("KB answer streams and finishes", kb.status === 200 && !!kb.done && kb.text.length > 20, kb.error ? `error: ${kb.error}` : `${kb.ms} ms`);
     check("KB answer is grounded with a source", kb.done?.grounded === true && cites > 0 && /₹|rs\.?|inr|\d/i.test(kb.text), `${cites} source(s)`);
     check("candidate stream has no internals", leaks(kb.raw).length === 0, leaks(kb.raw).join(", "));
 

@@ -10,7 +10,9 @@ import { Ratelimit } from "@upstash/ratelimit";
 let client: Redis | null | undefined;
 export function redis(): Redis | null {
   if (client !== undefined) return client;
-  const url = process.env.UPSTASH_REDIS_REST_URL, token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  // UPSTASH_* when set by hand; KV_REST_API_* when added through the Vercel Marketplace integration.
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   client = url && token ? new Redis({ url, token, retry: { retries: 1 } }) : null;
   return client;
 }

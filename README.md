@@ -372,8 +372,8 @@ Or with Docker, the same build that CI checks: `docker compose up --build` (read
 | `GEMINI_RPD`, `GEMINI_RPM` | Quota limits shown on the dashboard (default 500 / 15) |
 | `GEMINI_CHAT_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_REASONING_MODEL`, `GEMINI_EMBED_MODEL` | Models |
 | `KB_MODE`, `JOBS_ENABLED` | Retrieval mode (`whole` or `hybrid`), job-search kill switch |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis (optional: without it, Postgres does limits and cache) |
-| `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Upstash QStash (optional: without it, background work runs in-process) |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (or `KV_REST_API_URL`, `KV_REST_API_TOKEN` from the Vercel integration) | Upstash Redis (optional: without it, Postgres does limits and cache) |
+| `QSTASH_URL`, `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Upstash QStash (optional: without it, background work runs in-process) |
 | `WORKER_BASE_URL` | Where QStash delivers; empty on Vercel means the production domain |
 
 | Script | What it does |

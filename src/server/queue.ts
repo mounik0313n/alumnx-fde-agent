@@ -15,7 +15,10 @@ export function workerBase(): string | null {
 let client: Client | null | undefined;
 function qstash(): Client | null {
   if (client !== undefined) return client;
-  client = process.env.QSTASH_TOKEN && workerBase() ? new Client({ token: process.env.QSTASH_TOKEN }) : null;
+  // QSTASH_URL is the account's region endpoint (the Vercel integration sets it); tokens only work there.
+  client = process.env.QSTASH_TOKEN && workerBase()
+    ? new Client({ token: process.env.QSTASH_TOKEN, baseUrl: process.env.QSTASH_URL || undefined })
+    : null;
   return client;
 }
 export const queueEnabled = () => qstash() !== null;

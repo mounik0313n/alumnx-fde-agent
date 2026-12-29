@@ -52,7 +52,9 @@ async function runMode(mode: "hybrid" | "whole") {
   const session = { userId: u.id, username: "eval-bot", role: "user" as const };
   await sql`delete from core.usage where user_id = ${u.id} and created_at > now() - interval '1 day'`; // keep the budget check happy
   const results = [];
-  for (const item of QUESTIONS) {
+  for (const [n, item] of QUESTIONS.entries()) {
+    // The free Gemini tier allows 15 calls a minute per model and each question makes 2: pace the run.
+    if (n) await new Promise((r) => setTimeout(r, Number(process.env.EVAL_DELAY_MS ?? 9000)));
     const outcome: { value: ChatOutcome } = { value: null };
     let text = ""; let ttfw = 0; let cost = 0; let action = ""; const t0 = Date.now(); let err = "";
     try {

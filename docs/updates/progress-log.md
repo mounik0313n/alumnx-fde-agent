@@ -65,6 +65,16 @@ Every step, in order, with its result. Newest day first. Mistakes are recorded t
 ### Architecture form submitted (30 Dec)
 30. Rewrote the three form answers in plain first person style, pasted them, you uploaded the 5 images, and the form was submitted on 30 Dec. Google showed "Approach received". An API key may follow by email or WhatsApp if eligible.
 
+### Build (30 Dec)
+31. Built the whole app as one Next.js 16 app: login, WhatsApp-style chat, KB answers with the number check, resume to jobs over the live Alumnx MCP, feedback, live dashboard. 38 unit tests.
+32. Day-1 eval chose the whole KB in the prompt over hybrid search (21/24 vs 18/24 facts, both 6/6 refusals). Composer moved to Gemini 3.1 Flash Lite because 3.5 was overloaded. ADR-014, ADR-015.
+33. Pushed to GitHub as mounik0313n (public): https://github.com/mounik0313n/alumnx-fde-agent. Deployed on Vercel under mounik0313n, Singapore: https://alumnx-fde-agent.vercel.app
+34. Live audit as candidate, judge and admin. Found and fixed: "find React jobs" used an old saved resume instead of searching for React; job follow-ups re-ran the search; the job intro pointed to the dashboard; stray spaces; a hung resume call waited 20 s.
+35. Removed every rule-based route: the planner now decides every message, and the composer starts at the same time so the first word stays fast. Added keyword job search, `recall_jobs`, reading scanned PDFs, sentiment from the planner call, and a complaint question type. ADR-016.
+36. Found the biggest live risk: the Gemini key is free tier (15 requests a minute per model, shared by all users). Cut calls per message, made quota errors jump straight to the stand-in model, and added an honest "busy" message. The real fix is enabling billing.
+
 ### Not done yet (honest)
-- No application code, no GitHub repo, no deploy, no Upstash, no Vercel, no evals, no README, no video.
-- **The architecture form isn't submitted.**
+- Enable billing on the Gemini key (or use the Alumnx-provided key, if it arrives) before judges test.
+- Rotate the Gemini key, database password and session secret (planned 2 Jan), then update them on Vercel.
+- Record the 2 to 3 minute video and submit the deliverables form by 3 Jan, 23:59 IST.
+- Phase 2 worker service (QStash) is designed, not deployed.

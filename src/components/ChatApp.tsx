@@ -42,9 +42,9 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
   const [dragging, setDragging] = useState(false);
   const [query, setQuery] = useState("");
   // Admins can switch the agent trace off (e.g. to see the learner view); learners never get it.
-  const [details, setDetails] = useState(true);
+  const [details, setDetails] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => { try { setDetails(localStorage.getItem("agentDetails") !== "off"); } catch { /* private mode */ } }, 0);
+    const t = setTimeout(() => { try { setDetails(localStorage.getItem("agentDetails") === "on"); } catch { /* private mode */ } }, 0);
     return () => clearTimeout(t);
   }, []);
   const showDetails = isAdmin && details;
@@ -362,8 +362,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-semibold">{activeTitle}</h1>
             <p className="text-xs text-white/80">
-              {sending ? <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-wa-green" /> agent working…</span>
-                : showDetails ? <>Conversation cost {fmtUsd(totalCost)}</> : <>Answers from the Alumnx Knowledge Base</>}
+              {sending ? <>typing…</>
+                : showDetails ? <>Conversation cost {fmtUsd(totalCost)}</> : <>Alumnx AI Labs · online</>}
             </p>
           </div>
           {isAdmin && (
@@ -392,7 +392,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
                     📎 Upload my resume and find jobs
                   </button>
                 </div>
-                <p className="mt-4 text-[11px] text-muted">Tip: drag a resume anywhere onto this window. Answers come only from the Alumnx Knowledge Base.</p>
+                <p className="mt-4 text-[11px] text-muted">Tip: drop your resume anywhere on this window.</p>
               </div>
             )}
             {messages.map((m) => (
@@ -404,7 +404,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
         </div>
 
         {/* Composer */}
-        <form className="border-t border-line bg-app px-2 py-2 sm:px-4"
+        <form className="border-t border-line bg-app px-2 pb-1 pt-2 sm:px-4"
           onSubmit={(e) => { e.preventDefault(); send(); }}>
           <div className="mx-auto max-w-3xl">
             {(file || fileError) && (
@@ -469,6 +469,9 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
             </div>
           </div>
         </form>
+        <p className="bg-app pb-1.5 text-center text-[10px] text-muted">
+          AI assistant · answers come from the Alumnx Knowledge Base and can be wrong
+        </p>
       </main>
     </div>
   );

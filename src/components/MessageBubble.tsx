@@ -59,10 +59,14 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
     try { await navigator.clipboard.writeText(m.content); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ }
   }
 
+  const verified = meta.groundingAction === "pass" || meta.groundingAction === "retry_pass";
+  // "3.1 Our programs and curriculum > AI FDE Accelerator" -> "AI FDE Accelerator"
+  const sources = [...new Set((m.citations ?? []).map((c) => c.section.split(">").pop()!.trim()))];
+
   return (
     <div className="rise flex justify-start">
-      <div className="w-full max-w-[94%] space-y-2 sm:max-w-[80%]">
-        <div className="rounded-2xl rounded-tl-sm bg-panel px-3 py-2 shadow-sm">
+      <div className="group w-full max-w-[94%] space-y-1.5 sm:max-w-[78%]">
+        <div className="relative rounded-2xl rounded-tl-sm bg-panel px-3 pb-1.5 pt-2 shadow-sm">
           {m.content ? <Markdown text={m.content} /> : null}
           {m.pending && (
             <div className="py-1 text-sm text-muted" aria-live="polite">
@@ -75,24 +79,25 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
                 <span>{m.status || "Typing…"}</span>
               </div>
               {showDetails && <LiveSteps plan={meta.plan} steps={meta.steps} />}
-              {!m.content && <div className="shimmer mt-2 h-3 w-3/4 rounded" />}
             </div>
           )}
           {m.error && <p role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{m.error}</p>}
           {!m.pending && !m.error && (
-            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
-              <span className="inline-flex items-center gap-1" title="Written by an AI model. Facts are checked against the Alumnx Knowledge Base.">
-                <span aria-hidden>✨</span> AI-generated
-                {meta.groundingAction === "pass" || meta.groundingAction === "retry_pass" ? <span className="text-wa-teal">· fact-checked</span> : null}
-              </span>
-              <span className="flex items-center gap-2">
-                {m.content && (
-                  <button type="button" onClick={copy} className="rounded px-1 hover:text-ink" aria-label="Copy answer">
-                    {copied ? "Copied" : "Copy"}
-                  </button>
-                )}
-                {time(m.createdAt)}
-              </span>
+            <div className="mt-0.5 flex items-center justify-end gap-1.5 text-[11px] text-muted">
+              {m.content && (
+                <button type="button" onClick={copy} aria-label={copied ? "Copied" : "Copy answer"} title={copied ? "Copied" : "Copy"}
+                  className="rounded p-0.5 opacity-0 transition hover:text-ink focus:opacity-100 group-hover:opacity-100">
+                  {copied ? "✓" : (
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 012-2h10" /></svg>
+                  )}
+                </button>
+              )}
+              {verified && (
+                <span className="text-wa-teal" title="Checked against the Alumnx Knowledge Base" aria-label="Checked against the Alumnx Knowledge Base">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z" /><path d="M9 12l2 2 4-4" /></svg>
+                </span>
+              )}
+              <span>{time(m.createdAt)}</span>
             </div>
           )}
         </div>
@@ -103,69 +108,66 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
           </div>
         )}
 
-        {!m.pending && (m.citations?.length || (showDetails && meta.usage) || canRate) ? (
-          <div className="space-y-1.5 px-1">
-            {m.citations && m.citations.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1">
-                <span className="text-xs text-muted">Sources:</span>
-                {[...new Map(m.citations.map((c) => [c.section, c])).values()].map((c) => (
-                  <span key={c.id} title={showDetails ? `KB chunk ${c.id}` : undefined} className="rounded-full bg-panel/80 px-2 py-0.5 text-xs text-ink-2 ring-1 ring-line">
-                    📚 {c.section}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {showDetails && (
-              <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs}
-                groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
-            )}
-
+        {!m.pending && (sources.length > 0 || canRate) && (
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-1 text-xs text-muted">
+            {sources.map((src) => (
+              <span key={src} className="inline-flex max-w-[16rem] items-center gap-1 truncate" title={`Source: ${src} (Alumnx Knowledge Base)`}>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z" /></svg>
+                <span className="truncate">{src}</span>
+              </span>
+            ))}
             {canRate && (
-              <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Your feedback">
-                <span className="text-xs text-muted">Your feedback:</span>
+              <span className="ml-auto flex items-center gap-0.5" role="group" aria-label="Rate this answer">
                 {FEEDBACK.map((f) => {
                   const on = m.feedback === f.rating;
                   return (
-                    <button key={f.rating} type="button" aria-pressed={on} onClick={() => onFeedback(m, f.rating)}
-                      className={`rounded-full px-2 py-0.5 text-xs ring-1 transition ${on
-                        ? "bg-wa-teal text-white ring-wa-teal"
-                        : "bg-panel/80 text-ink-2 ring-line hover:bg-panel"}`}>
-                      <span aria-hidden>{f.emoji}</span> {f.label}
+                    <button key={f.rating} type="button" aria-pressed={on} aria-label={f.label} title={f.label}
+                      onClick={() => onFeedback(m, f.rating)}
+                      className={`rounded-full px-1.5 py-0.5 text-sm leading-none transition ${on
+                        ? "bg-accent-soft ring-1 ring-wa-teal/50"
+                        : "opacity-60 grayscale hover:opacity-100 hover:grayscale-0"}`}>
+                      <span aria-hidden>{f.emoji}</span>
                     </button>
                   );
                 })}
                 {!reported ? (
-                  <button type="button" onClick={() => setReporting((x) => !x)} aria-expanded={reporting}
-                    className="ml-1 rounded-full px-2 py-0.5 text-xs text-muted hover:text-red-600">⚑ Report</button>
-                ) : <span className="ml-1 text-xs text-muted">Reported, thank you</span>}
-              </div>
-            )}
-            {reporting && !reported && (
-              <form className="rise flex gap-1" onSubmit={async (e) => {
-                e.preventDefault();
-                if (await onReport(m, reason.trim() || "No reason given")) { setReported(true); setReporting(false); }
-              }}>
-                <label htmlFor={`r-${m.key}`} className="sr-only">What is wrong with this answer?</label>
-                <input id={`r-${m.key}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus
-                  placeholder="What is wrong? (wrong fact, unsafe, off-topic…)"
-                  className="min-w-0 flex-1 rounded-full border border-line bg-panel px-3 py-1 text-xs outline-none focus:ring-2 focus:ring-wa-teal/40" />
-                <button type="submit" className="rounded-full bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700">Send report</button>
-              </form>
-            )}
-
-            {showFollowUps && followUps.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 pt-1" aria-label="Suggested follow-up questions">
-                {followUps.map((q) => (
-                  <button key={q} type="button" onClick={() => onAsk(q)}
-                    className="rise rounded-full border border-wa-teal/40 bg-panel/90 px-3 py-1 text-xs text-wa-teal hover:bg-accent-soft dark:text-emerald-300">
-                    {q}
-                  </button>
-                ))}
-              </div>
+                  <button type="button" onClick={() => setReporting((x) => !x)} aria-expanded={reporting} aria-label="Report this answer" title="Report"
+                    className="rounded-full px-1.5 py-0.5 opacity-60 hover:text-red-600 hover:opacity-100">⚑</button>
+                ) : <span className="px-1" title="Reported, thank you">⚑ sent</span>}
+              </span>
             )}
           </div>
-        ) : null}
+        )}
+        {reporting && !reported && (
+          <form className="rise flex gap-1 px-1" onSubmit={async (e) => {
+            e.preventDefault();
+            if (await onReport(m, reason.trim() || "No reason given")) { setReported(true); setReporting(false); }
+          }}>
+            <label htmlFor={`r-${m.key}`} className="sr-only">What is wrong with this answer?</label>
+            <input id={`r-${m.key}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} autoFocus
+              placeholder="What's wrong with this answer?"
+              className="min-w-0 flex-1 rounded-full border border-line bg-panel px-3 py-1 text-xs outline-none focus:ring-2 focus:ring-wa-teal/40" />
+            <button type="submit" className="rounded-full bg-red-600 px-3 py-1 text-xs font-medium text-white hover:bg-red-700">Report</button>
+          </form>
+        )}
+
+        {showDetails && !m.pending && (
+          <div className="px-1">
+            <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs}
+              groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
+          </div>
+        )}
+
+        {showFollowUps && followUps.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-1 pt-0.5" aria-label="Suggested questions">
+            {followUps.map((q) => (
+              <button key={q} type="button" onClick={() => onAsk(q)}
+                className="rise rounded-full border border-wa-teal/30 bg-panel/90 px-3 py-1 text-xs text-wa-teal hover:bg-accent-soft dark:text-emerald-300">
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

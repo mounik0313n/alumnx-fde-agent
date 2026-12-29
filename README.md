@@ -53,6 +53,25 @@
 
 ## 2. Architecture
 
+The five flowcharts submitted with the architecture form:
+
+**1. Agent process: every decision from message to reply**
+![Agent process flowchart](assets/flows/01-agent-process-flowchart.png)
+
+**2. Services and tools**
+![Architecture with logos](assets/flows/02-architecture-with-logos.png)
+
+**3. Job matching and ranking**
+![Job matching flow](assets/flows/03-job-matching-flow.png)
+
+**4. Deployment: web and worker decoupled by an event bus**
+![Decoupled deployment](assets/flows/04-deployment-decoupled.png)
+
+**5. The agent's parts**
+![Agent components](assets/flows/05-agent-components.png)
+
+The same architecture as a live diagram:
+
 ```mermaid
 flowchart LR
   U([User browser]) -- "HTTPS · SSE stream" --> W
@@ -60,9 +79,13 @@ flowchart LR
   subgraph V["Vercel · Singapore (sin1)"]
     W["Next.js 16 app<br/>chat UI · dashboard · API routes"]
     A["Agent runtime<br/>planner → tools → composer → guardrails"]
-    BG["after() background jobs<br/>summary · sentiment fallback · outbox sweep"]
+    WK["Worker function /api/worker<br/>summary · sentiment fallback<br/>(signed, retried)"]
     W --> A
-    A -.-> BG
+  end
+
+  subgraph UP["Upstash"]
+    RD[("Redis<br/>rate limits · spend counters<br/>sign-in throttle · cache")]
+    Q["QStash<br/>event bus · retries ·<br/>5-min sweep schedule"]
   end
 
   subgraph G["Google Gemini"]
@@ -82,10 +105,17 @@ flowchart LR
   A --> P & R & S
   A -- "allow-listed tools only" --> M
   A --> C & K & E
-  BG --> C & E
+  W -- "limits, budgets, cache" --> RD
+  W -- "publish event after the reply" --> Q
+  Q -- "signed delivery" --> WK
+  WK --> C & E
 ```
 
-**One deployable, decoupled inside.** The agent, the background handlers and the outbox are separate modules with an event contract (`raw.events`). Phase 1 runs background work with `after()` in the same service. Phase 2 moves it to a worker behind QStash; that is configuration (`EVENT_TRANSPORT`), not new code. See [ADR-011](docs/03-architecture/decisions/).
+**Decoupled by an event bus.** Each answer and its `message.created` event are saved in one transaction (`raw.events`, an outbox). After the reply is sent, the chat publishes the event to **Upstash QStash**, which delivers it to the worker function `/api/worker`. The worker checks the QStash signature (current and next key), runs sentiment and the running summary, and returns 500 on failure so QStash retries with backoff. A deduplication id stops a retried publish from running twice. A QStash schedule calls `/api/worker/sweep` every 5 minutes to pick up anything missed. The worker is its own function, so a slow or failing background job can never delay or break a reply.
+
+**Redis in front of Postgres.** **Upstash Redis** holds the hot counters: the per-user message limit (sliding window), sign-in and failed-password throttles, the per-user and global daily spend counters (updated after every model call and seeded from `core.usage` when missing), and the read-through cache for MCP results and parsed resume profiles. Postgres stays the source of truth for cost.
+
+**Fails safe.** Without Upstash keys, or if Upstash is unreachable, every one of these falls back on its own: limits, budgets and cache to Postgres, and event delivery to in-process `after()`. A Redis outage degrades speed, never correctness.
 
 ## 3. The agent
 
@@ -128,7 +158,7 @@ sequenceDiagram
 
 | Tool | What it does | Reads / writes |
 |---|---|---|
-| `search_kb` | The Alumnx Knowledge Base: the whole KB in context (default; the eval picked it, ADR-014) or hybrid vector + keyword search | reads |
+| `search_kb` | The Alumnx Knowledge Base: the whole KB in context (default; the eval picked it) or hybrid vector + keyword search | reads |
 | `analyse_resume` | PDF/DOCX → text (Gemini OCR for scanned PDFs) → contact details stripped → typed skills profile (cached by content hash) | reads; saves the profile only if the user ticks the box |
 | `get_profile` | The user's saved profile, scoped by user id in SQL | reads |
 | `find_jobs` | Live MCP keyword and/or resume search → dedupe → rule scores → Gemini re-rank → top 6 cards | reads (portal) |
@@ -206,7 +236,7 @@ Each guardrail that fires is recorded on the message, shown in the answer's trac
 | Optimisation | Effect |
 |---|---|
 | **Speculative composer**: the answer is drafted in parallel with the planner and released only if the plan needs just the KB | First word about 1 to 3 s for KB questions instead of planner + composer in series |
-| **Whole KB in context** (35 sections) instead of retrieval | 23/24 vs 18/24 facts on the same eval (ADR-014), and no embedding call per message |
+| **Whole KB in context** (35 sections) instead of retrieval | 23/24 vs 18/24 facts on the same eval, and no embedding call per message |
 | **Sentiment folded into the planner call** | One fewer model call per message |
 | **Hashed caches** in Postgres: resume profile 7 days, MCP answers 15 minutes | A repeated resume or search skips Gemini or the portal |
 | **Hedged re-rank**: the fast model races the strong one after 3 s | Bounds the slowest step of a job search |
@@ -294,27 +324,29 @@ erDiagram
 
 | Choice | Why | Alternative considered |
 |---|---|---|
-| Next.js 16 (App Router), TypeScript, Vercel | One deployable, streaming route handlers, `after()` for background work | Separate FastAPI backend: more moving parts for a 5-day build |
+| Next.js 16 (App Router), TypeScript, Vercel | One codebase, streaming route handlers; the chat and the worker run as separate functions | Separate FastAPI backend: more moving parts for a 5-day build |
 | Gemini 3.1 Flash Lite (planner, composer, resume, OCR) | Fastest and most available in our tests; structured JSON output | 3.5 Flash Lite is the stand-in |
 | Gemini 3.8 Flash (re-rank only) | Better judgement where it matters, hedged so it never blocks | Using it everywhere: slower and dearer |
 | Own agent loop (planner → tools → composer) | Full control of streaming, speculation, cancel and guardrails | Agent frameworks: less control over the speculative path |
-| Neon Postgres + pgvector, plain SQL | One database for chat, usage, KB index, cache and outbox | Redis for cache and limits: dropped, Postgres is enough at this scale |
+| Neon Postgres + pgvector, plain SQL | Source of truth: chat, usage and cost, KB index, outbox | Drizzle: plain SQL is simpler for these queries |
+| Upstash Redis | Rate limits, throttles, spend counters and cache over HTTPS (works in serverless) | Postgres for all of it: works, but every message paid two extra SQL queries |
+| Upstash QStash | Event bus to the worker: signed, retried, deduplicated, with a cron for the sweep | `after()` only: a crash after the reply could leave work undone until the next message |
 | Official MCP TypeScript SDK | Streamable HTTP with SSE fallback, allow-listed tools | |
 | Tailwind 4, Recharts | Fast, accessible UI; semantic colour tokens for dark mode | |
 
 ## 13. Submitted architecture vs what is built
 
-Honest differences from the architecture form ([details](docs/10-delivery/built-vs-submitted.md)):
+Honest differences from the architecture form:
 
 | Submitted | Built | Why |
 |---|---|---|
-| Two services (web + worker) joined by Upstash QStash | One service; background work via `after()` plus an outbox sweep. The handlers sit behind one entry point (`src/server/worker/handlers.ts`), but QStash itself is **not wired yet** | Phase 2 was planned only once everything else was live. Messages and their events are saved in one write, so moving to QStash changes delivery only. |
-| Upstash Redis for limits and caches | Postgres tables (`core.cache`, `core.login_attempts`) and SQL rate limits | Fewer services and secrets, same behaviour at this traffic |
+| Web and worker joined by Upstash QStash | Built: QStash delivers each event to the signed worker function, with retries, deduplication and a 5-minute sweep schedule | Same codebase, separate functions; `WORKER_BASE_URL` can point at a separately deployed worker |
+| Upstash Redis for limits and caches | Built: message limit, throttles, spend counters and cache in Redis, falling back to Postgres | |
 | Vercel AI SDK, Drizzle | Google GenAI SDK, plain SQL | Direct access to Gemini thinking budgets and abort; simpler queries |
 | Hybrid retrieval | Whole KB in context (hybrid still available, `KB_MODE=hybrid`) | The eval chose it: 23/24 vs 18/24 |
-| Regex fast path for greetings | Removed: the planner routes everything | Agent-driven, as the brief asks (ADR-016) |
+| Regex fast path for greetings | Removed: the planner routes everything | Agent-driven, as the brief asks |
 | Zod, secret scan in CI, Docker Compose | All three now real (Zod checks config at start-up; Gitleaks scans the whole history; CI builds and starts the Docker image) | They were promised in the form; on 30 Dec the audit found they were missing or unused, so they were built |
-| — | Added: Candidate and Admin roles, Behaviour and quota tabs, live E2E after every deploy | See [details](docs/10-delivery/built-vs-submitted.md) |
+| — | Added: Candidate and Admin roles, Behaviour and quota tabs, live E2E after every deploy | Judges need instant access; candidates must never see internals |
 
 ## 14. Run it
 
@@ -340,6 +372,9 @@ Or with Docker, the same build that CI checks: `docker compose up --build` (read
 | `GEMINI_RPD`, `GEMINI_RPM` | Quota limits shown on the dashboard (default 500 / 15) |
 | `GEMINI_CHAT_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_REASONING_MODEL`, `GEMINI_EMBED_MODEL` | Models |
 | `KB_MODE`, `JOBS_ENABLED` | Retrieval mode (`whole` or `hybrid`), job-search kill switch |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis (optional: without it, Postgres does limits and cache) |
+| `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | Upstash QStash (optional: without it, background work runs in-process) |
+| `WORKER_BASE_URL` | Where QStash delivers; empty on Vercel means the production domain |
 
 | Script | What it does |
 |---|---|
@@ -347,6 +382,7 @@ Or with Docker, the same build that CI checks: `docker compose up --build` (read
 | `npm run eval:kb` · `npm run eval:jobs` · `npm run eval:agent` | Model evals against the real agent |
 | `npm run check:agent` | The MCP guide's part 5 checks |
 | `npm run e2e -- <url>` | The live end-to-end journey (also run by GitHub after each deploy) |
+| `npm run qstash:schedule -- <https url>` | Creates the 5-minute QStash schedule for the worker sweep (run once) |
 | `docker compose up --build` | Run the app in Docker |
 | `npm run hash:password` | Prints the scrypt hash for `DEMO_PASSWORD_HASH` |
 | `npm run user:add -- <name> <user\|admin>` | Creates an account (scrypt hash); a generated password goes to `.env.local`, never printed |
@@ -359,12 +395,13 @@ src/
     agent/        run.ts (agent loop), prompts.ts, grounding.ts, guardrails.ts
     jobs/         mcp.ts (allow-listed client), resume.ts, rank.ts, index.ts (find_jobs)
     llm/          gemini.ts (streaming, retries, stand-in model, abort, cost)
-    worker/       background handlers (summary, sentiment fallback, outbox)
-    security.ts   scrypt, HMAC, origin check · cache.ts · limits.ts · dashboard.ts
+    worker/       background handlers (summary, sentiment fallback, outbox, sweep)
+    queue.ts      QStash publish and signature check · redis.ts · cache.ts · limits.ts
+    security.ts   scrypt, HMAC, origin check · env.ts (Zod) · dashboard.ts
 db/               SQL migrations
 evals/            routing and safety cases, results
 scripts/          migrate, ingest, evals, checks
-docs/             requirements, architecture, ADRs, security, cost, delivery
+assets/flows/     the five submitted flowcharts
 ```
 
 ## 15. Known limits
@@ -377,6 +414,6 @@ docs/             requirements, architecture, ADRs, security, cost, delivery
 | Follow-up suggestions can propose a question the KB cannot answer | Open: the planner does not see the KB. The grounding check then declines honestly. |
 | Admin sample button is open to anyone with the link | Deliberate for judging; see Security. Set `DEMO_ADMIN_BUTTON=false` to remove it. |
 | Logo source is 191×82 px | Shown at ≤32 px tall so it stays sharp; an SVG from Alumnx would allow larger use. |
-| Background work runs in the same service | Open: phase 2 (separate worker with QStash) is designed, not deployed. |
+| Worker shares the codebase with the web app | By choice: it is a separate function with its own limits; `WORKER_BASE_URL` moves it to its own deployment without code changes. |
 | Free-tier Gemini may use prompts to improve Google's products | Open: contact details are stripped first; a paid key stops this use. |
 | Scanned PDFs | **Fixed:** Gemini reads the page images. |

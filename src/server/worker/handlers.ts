@@ -1,5 +1,6 @@
-// Background work (ADR-011). Phase 1: called with after() right after the reply, plus a sweep.
-// Phase 2: the same handlers behind a separate service fed by QStash.
+// Background work: sentiment and running summaries, one event per answered message (raw.events outbox).
+// Delivery: Upstash QStash calls the signed worker endpoint (/api/worker) with retries; without QStash keys
+// the same handler runs in-process with after(). A sweep (QStash schedule, or after()) catches anything missed.
 import { sql } from "../db";
 import { generate, models } from "../llm/gemini";
 import { CATEGORIES } from "../agent/prompts";
@@ -51,28 +52,31 @@ async function summary(e: MessageCreated, userId: string) {
     summary_upto = ${c.summary_upto + rows.length} where id = ${e.conversationId}`;
 }
 
-export async function handleEvent(id: number) {
+/** Processes one event. Returns false when it failed and should be retried (QStash retries on a 5xx). */
+export async function handleEvent(id: number): Promise<boolean> {
   const [ev] = (await sql`update raw.events set attempts = attempts + 1 where id = ${id} and processed_at is null
     returning type, payload`) as { type: string; payload: MessageCreated }[];
-  if (!ev) return;
+  if (!ev) return true; // already processed (a retry or a duplicate delivery)
   try {
     if (ev.type === "message.created") {
       const [u] = (await sql`select user_id from core.conversations where id = ${ev.payload.conversationId}`) as { user_id: string }[];
       // The chat was deleted after the event was queued: nothing to score. Close the event instead of retrying it.
-      if (!u) { await sql`update raw.events set processed_at = now(), last_error = 'skipped: conversation deleted' where id = ${id}`; return; }
+      if (!u) { await sql`update raw.events set processed_at = now(), last_error = 'skipped: conversation deleted' where id = ${id}`; return true; }
       await Promise.all([sentiment(ev.payload, u.user_id), summary(ev.payload, u.user_id)]);
     }
     await sql`update raw.events set processed_at = now(), last_error = null where id = ${id}`;
+    return true;
   } catch (e) {
     await sql`update raw.events set last_error = ${String((e as Error).message).slice(0, 500)} where id = ${id}`;
+    return false;
   }
 }
 
-/** Phase 1 delivery: process the event for this message right after the reply. */
-export async function processLatestFor(assistantMessageId: string) {
+/** Unprocessed event ids for one answer. */
+export async function eventIdsFor(assistantMessageId: string) {
   const rows = (await sql`select id from raw.events where processed_at is null
     and payload->>'assistantMessageId' = ${assistantMessageId}`) as { id: number }[];
-  for (const r of rows) await handleEvent(r.id);
+  return rows.map((r) => r.id);
 }
 
 /** Sweep: picks up events that were missed (older than 1 minute, fewer than 5 attempts). */

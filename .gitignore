@@ -28,3 +28,6 @@ npm-debug.log*
 
 .vercel
 .env*
+
+# personal reference notes (kept locally, not published)
+/docs/

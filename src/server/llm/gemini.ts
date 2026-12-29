@@ -1,4 +1,5 @@
 import { GoogleGenAI, type Content } from "@google/genai";
+import { addSpend } from "../limits";
 import { sql } from "../db";
 
 // Price per 1M tokens in USD (input, output). Thinking tokens are billed as output.
@@ -69,6 +70,7 @@ async function logUsage(u: Usage, ctx: UsageCtx) {
       output_tokens, thinking_tokens, cost_usd, latency_ms, ok)
       values (${ctx.userId ?? null}, ${ctx.conversationId ?? null}, ${ctx.messageId ?? null}, ${u.stage},
       ${u.model}, ${u.inputTokens}, ${u.outputTokens}, ${u.thinkingTokens}, ${u.costUsd}, ${u.latencyMs}, ${u.ok})`;
+    await addSpend(ctx.userId, u.costUsd);
   } catch (e) {
     console.error("usage log failed", e);
   }

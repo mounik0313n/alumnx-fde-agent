@@ -54,6 +54,8 @@ try {
   check("health: app and database up", health.ok, `${health.status} ${await health.text()}`);
   const anon = await fetch(`${base}/api/conversations`);
   check("signed-out API is refused", anon.status === 401, String(anon.status));
+  const forged = await fetch(`${base}/api/worker`, { method: "POST", headers: { "Content-Type": "application/json", "Upstash-Signature": "forged" }, body: '{"eventId":1}' });
+  check("background worker refuses unsigned calls", forged.status === 401, String(forged.status));
   const cross = await signIn("admin", "https://evil.example");
   check("cross-site sign-in is blocked", cross.status === 403, String(cross.status));
 

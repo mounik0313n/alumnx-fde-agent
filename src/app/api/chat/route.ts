@@ -3,7 +3,8 @@ import { sameOrigin } from "@/server/security";
 import { after } from "next/server";
 import { getSession } from "@/server/auth";
 import { runChat, type ChatOutcome } from "@/server/agent/run";
-import { processLatestFor, sweep } from "@/server/worker/handlers";
+import { eventIdsFor, handleEvent, sweep } from "@/server/worker/handlers";
+import { publishEvents, queueEnabled } from "@/server/queue";
 import { UserFacingError, type ChatEvent } from "@/server/types";
 
 export const maxDuration = 60;
@@ -42,10 +43,16 @@ export async function POST(req: Request) {
     },
   });
 
-  // Background work runs after the reply is sent (phase 1 of ADR-011).
+  // Background work runs after the reply is sent: published to QStash for the worker, or run in-process
+  // when QStash is not configured (or refused a publish). Nothing is lost: the event is already in raw.events.
   after(async () => {
-    if (outcome.value) await processLatestFor(outcome.value.assistantMessageId).catch(console.error);
-    await sweep(3).catch(console.error);
+    try {
+      if (outcome.value) {
+        const ids = await eventIdsFor(outcome.value.assistantMessageId);
+        for (const id of await publishEvents(ids)) await handleEvent(id);
+      }
+      if (!queueEnabled()) await sweep(3); // with QStash, a schedule runs the sweep instead
+    } catch (e) { console.error("background work failed", e); }
   });
 
   return new Response(body, {

@@ -17,12 +17,15 @@
     "eval:agent": "tsx --env-file=.env.local scripts/eval-agent.mts",
     "hash:password": "tsx --env-file=.env.local scripts/hash-password.mts",
     "user:add": "tsx --env-file=.env.local scripts/add-user.mts",
-    "e2e": "tsx scripts/e2e.mts"
+    "e2e": "tsx scripts/e2e.mts",
+    "qstash:schedule": "tsx --env-file=.env.local scripts/qstash-schedule.mts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@neondatabase/serverless": "^1.2.2",
+    "@upstash/qstash": "^2.13.0",
+    "@upstash/ratelimit": "^2.2.4",
     "@upstash/redis": "^1.41.1",
     "jose": "^6.3.1",
     "mammoth": "^1.13.1",

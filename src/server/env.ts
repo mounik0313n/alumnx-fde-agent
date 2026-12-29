@@ -16,6 +16,13 @@ export const envSchema = z.object({
   GEMINI_RPM: optionalNumber,
   KB_MODE: z.enum(["whole", "hybrid"]).optional(),
   JOBS_ENABLED: z.enum(["true", "false"]).optional(),
+  // Upstash: optional. Missing = Postgres limits/cache and in-process background work.
+  UPSTASH_REDIS_REST_URL: z.url().optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(10).optional(),
+  QSTASH_TOKEN: z.string().min(10).optional(),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().min(10).optional(),
+  QSTASH_NEXT_SIGNING_KEY: z.string().min(10).optional(),
+  WORKER_BASE_URL: z.url().optional(),
 });
 
 const REQUIRED = ["GEMINI_API_KEY", "ALUMNX_MCP_URL", "DATABASE_URL", "SESSION_SECRET"];
@@ -28,6 +35,8 @@ export function checkEnv(env: NodeJS.ProcessEnv = process.env): { problems: stri
   // Only the four secrets stop the server; a bad optional value falls back to its default, with a warning.
   const problems = issues.filter((i) => REQUIRED.includes(i.name)).map((i) => i.text);
   const warnings = issues.filter((i) => !REQUIRED.includes(i.name)).map((i) => `${i.text} (using the default)`);
+  if (!!env.UPSTASH_REDIS_REST_URL !== !!env.UPSTASH_REDIS_REST_TOKEN) warnings.push("UPSTASH_REDIS_REST_URL and _TOKEN: set both or neither (Redis is off)");
+  if (env.QSTASH_TOKEN && !(env.QSTASH_CURRENT_SIGNING_KEY && env.QSTASH_NEXT_SIGNING_KEY)) warnings.push("QSTASH signing keys missing: the worker will refuse every delivery");
   if ((env.SESSION_SECRET ?? "").length > 0 && (env.SESSION_SECRET ?? "").length < 32) warnings.push("SESSION_SECRET: use 32+ random characters");
   return { problems, warnings };
 }

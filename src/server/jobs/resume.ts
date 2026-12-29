@@ -104,6 +104,7 @@ export async function buildProfile(text: string, ctx: UsageCtx = {}): Promise<{ 
   const r = await generate<Partial<ResumeProfile>>({
     stage: "resume_profile",
     model: models.chat(),
+    timeoutMs: 8_000, // normally under 2 s; a hung call is retried instead of waiting 20 s
     system: PROFILE_SYSTEM,
     contents: `<resume>\n${clean}\n</resume>\n\nReturn the profile as JSON.`,
     jsonSchema: PROFILE_SCHEMA,

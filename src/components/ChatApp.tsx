@@ -170,6 +170,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
             finished = true;
             patch(aKey, (m) => ({
               ...m, pending: false, status: undefined, category: ev.category, citations: ev.citations,
+              // Citation markers are cut out mid-stream and can leave "word .": tidy the finished text.
+              content: m.content.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1"),
               meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded },
             }));
             setTotalCost((c) => c + (ev.usage?.totalCostUsd ?? 0));

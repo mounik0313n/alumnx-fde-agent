@@ -1,10 +1,14 @@
 name: E2E (live)
-# Walks the live app as a judge would, after every production deploy and once a day:
+# Walks the live app as a judge would, after every deploy of main and once a day:
 # sign-in buttons, KB answer with sources, prompt injection, feedback, resume -> ranked jobs (real Alumnx MCP),
 # candidate privacy, admin dashboard (behaviour, quota, per-chat analytics). See scripts/e2e.mts.
 # No secrets: it uses the one-click sample sign-in. It deletes the chats it creates.
 on:
-  deployment_status:
+  # CI passed on main -> Vercel is deploying that commit; the job waits until production serves it.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       url:
@@ -19,12 +23,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   e2e:
-    # Only successful production deploys (Vercel reports each deploy to GitHub), manual runs and the schedule.
-    if: >-
-      github.event_name != 'deployment_status' ||
-      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    env:
+      BASE: ${{ inputs.url || vars.E2E_BASE_URL || 'https://alumnx-fde-agent.vercel.app' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,9 +35,18 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Wait for the production domain to serve the new build
-        if: github.event_name == 'deployment_status'
-        run: sleep 20
+      - name: Wait until production serves this commit
+        if: github.event_name == 'workflow_run'
+        env:
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          want="${SHA:0:7}"
+          for i in $(seq 1 40); do
+            live=$(curl -s "$BASE/api/health" | sed -n 's/.*"commit":"\([^"]*\)".*/\1/p')
+            echo "live: ${live:-?}  want: $want"
+            [ "$live" = "$want" ] && exit 0
+            sleep 15
+          done
+          echo "production did not reach $want within 10 minutes"; exit 1
       - name: End-to-end journey
-        # The production domain, not the per-deploy URL (those sit behind Vercel's deployment protection).
-        run: npx tsx scripts/e2e.mts "${{ inputs.url || vars.E2E_BASE_URL || 'https://alumnx-fde-agent.vercel.app' }}"
+        run: npx tsx scripts/e2e.mts "$BASE"

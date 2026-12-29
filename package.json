@@ -16,7 +16,8 @@
     "check:agent": "tsx --env-file=.env.local scripts/check-agent.mts",
     "eval:agent": "tsx --env-file=.env.local scripts/eval-agent.mts",
     "hash:password": "tsx --env-file=.env.local scripts/hash-password.mts",
-    "user:add": "tsx --env-file=.env.local scripts/add-user.mts"
+    "user:add": "tsx --env-file=.env.local scripts/add-user.mts",
+    "e2e": "tsx scripts/e2e.mts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

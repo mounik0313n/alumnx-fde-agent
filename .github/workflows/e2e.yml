@@ -1,0 +1,40 @@
+name: E2E (live)
+# Walks the live app as a judge would, after every production deploy and once a day:
+# sign-in buttons, KB answer with sources, prompt injection, feedback, resume -> ranked jobs (real Alumnx MCP),
+# candidate privacy, admin dashboard (behaviour, quota, per-chat analytics). See scripts/e2e.mts.
+# No secrets: it uses the one-click sample sign-in. It deletes the chats it creates.
+on:
+  deployment_status:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Base URL to test
+        default: https://alumnx-fde-agent.vercel.app
+  schedule:
+    - cron: "30 3 * * *" # 09:00 IST
+permissions:
+  contents: read
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+jobs:
+  e2e:
+    # Only successful production deploys (Vercel reports each deploy to GitHub), manual runs and the schedule.
+    if: >-
+      github.event_name != 'deployment_status' ||
+      (github.event.deployment_status.state == 'success' && github.event.deployment.environment == 'Production')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Wait for the production domain to serve the new build
+        if: github.event_name == 'deployment_status'
+        run: sleep 20
+      - name: End-to-end journey
+        # The production domain, not the per-deploy URL (those sit behind Vercel's deployment protection).
+        run: npx tsx scripts/e2e.mts "${{ inputs.url || vars.E2E_BASE_URL || 'https://alumnx-fde-agent.vercel.app' }}"

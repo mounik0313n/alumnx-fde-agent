@@ -1,0 +1,10 @@
+# Runs the app locally exactly as deployed: docker compose up --build, then open http://localhost:3000
+# Needs .env.local (copy .env.example). The database is your Neon project; Gemini and the Alumnx MCP are remote.
+services:
+  web:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - .env.local
+    restart: unless-stopped

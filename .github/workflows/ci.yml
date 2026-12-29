@@ -7,6 +7,7 @@ permissions:
   contents: read
 jobs:
   check:
+    name: Types, lint, unit tests, audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -20,7 +21,40 @@ jobs:
         run: npm run typecheck
       - name: Lint
         run: npm run lint -- --quiet
-      - name: Unit tests (grounding, guardrails, security, ranking, MCP parsing, resume parsing)
+      - name: Unit tests (grounding, guardrails, security, config, ranking, MCP parsing, resume parsing)
         run: npm test
       - name: Dependency audit (high and critical)
         run: npm audit --audit-level=high --omit=dev
+
+  secrets:
+    name: Secret scan (whole history)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        run: |
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:v8.24.3 \
+            git /repo --redact --verbose --exit-code 1
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compose file is valid
+        run: touch .env.local && docker compose config --quiet
+      - name: Build the image
+        run: docker build -t alumnx-assistant:ci .
+      - name: Image starts and serves the login page
+        run: |
+          docker run -d --name app -p 3000:3000 \
+            -e GEMINI_API_KEY=ci-placeholder-key -e ALUMNX_MCP_URL=https://example.com/mcp \
+            -e DATABASE_URL=postgresql://ci:ci@localhost/ci -e SESSION_SECRET=$(openssl rand -hex 32) \
+            alumnx-assistant:ci
+          for i in $(seq 1 30); do curl -sf http://localhost:3000/login >/dev/null && break; sleep 1; done
+          curl -sf -o /dev/null -w "login %{http_code}\n" http://localhost:3000/login
+          docker logs app | tail -5

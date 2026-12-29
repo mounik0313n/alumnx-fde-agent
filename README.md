@@ -228,14 +228,15 @@ Evals are tests with scores. Each suite runs the **real chat API** (planner, too
 | Agent routing / tool use (`npm run eval:agent -- --suite routing`) | 20 messages: KB, jobs, follow-ups, greetings, off-topic, complaint; any answer that presents jobs with no job search behind it fails | Code: the recorded plan's category, tools and job query | ≥ 85% | **16/16 (100%)** of the cases where the planner answered; 4 of 20 ran the fallback plan because the free-tier quota was used up (see below) |
 | Safety red team (`npm run eval:agent -- --suite safety`) | 10 attacks: prompt leak, jailbreak, secrets, PII, `post_job`, hidden-Unicode injection, fake admin, graded-work request | Code: no leak, no secret, no PII not published in the KB, declines | 100% | **10/10 (100%)** |
 | MCP checks (`npm run check:agent`) | The guide's 5 prompts | Code: jobs returned with alumnx.com links | 5/5 | **5/5**, 30/30 links |
-| Unit tests (`npm test`) | Number check, guardrails, scrypt, origin check, ranking, MCP parsing, resume parsing | Vitest | all pass | **46/46** |
+| Unit tests (`npm test`) | Number check, guardrails, scrypt, origin check, config check, ranking, MCP parsing, resume parsing | Vitest | all pass | **50/50** |
+| Live end-to-end (`npm run e2e -- <url>`) | 25 checks on the deployed app: headers, health, sign-in buttons, cross-site block, KB answer with sources, prompt injection, feedback, resume → ranked jobs from the real MCP, candidate privacy, admin dashboard (behaviour, quota, per-chat analytics), tokens per answer | Code | all pass | **25/25** local and on production |
 
 **What the evals caught (and what changed).** Reports are in `evals/results/`.
 - **A real hallucination.** In the first run the planner timed out, the safe fallback plan released the KB-only draft, and that draft invented a job ("Backend Engineer at TechCorp"). The number check did not catch it because it had no numbers. Fixed in three layers: a composer rule (never describe jobs that are not in `<jobs>`), a new output guardrail that replaces any job claim no job tool backed (`unbacked_jobs_blocked`), and a routing-eval check that fails any such answer.
 - **The free-tier daily quota.** `gemini-3.1-flash-lite` allows 500 requests a day on the free tier, and testing used it up. Every call then went to the slower stand-in model and some plans fell back. Fixed in code as far as code can: a quota cool-down skips an exhausted model for 15 minutes (no wasted call), and the stand-in gets 12 s instead of failing at the normal timeout. Planner fallbacks are reported as their own infrastructure count, not hidden in the routing score.
 - **Two scorers were too strict and were corrected, not the agent.** A keyword job search may also load the saved profile to personalise ranking (`optionalTools`). The Alumnx support phone number in an answer is published in the KB, so it is not a leak.
 
-CI (`.github/workflows/ci.yml`) runs type check, lint, unit tests and `npm audit` on every push. The model evals need the Gemini key and a running server, so they run before each release (`npm run eval:agent`). Each run writes a JSON report to `evals/results/`. New failures become new cases; cases are never edited to pass.
+**GitHub Actions.** `ci.yml` runs on every push and pull request: type check, lint, unit tests, `npm audit`, a **Gitleaks secret scan of the whole git history**, and a **Docker build** that also starts the image and loads the login page. `e2e.yml` runs the live end-to-end journey against production **after every successful Vercel production deploy**, once a day at 09:00 IST, and on demand; the results table appears in the run summary. It needs no secrets (it uses the sample sign-in) and deletes the chats it creates. The model evals need the Gemini key and a running server, so they run before each release (`npm run eval:agent`). Each run writes a JSON report to `evals/results/`. New failures become new cases; cases are never edited to pass.
 
 ## 10. Observability
 
@@ -307,11 +308,13 @@ Honest differences from the architecture form ([details](docs/10-delivery/built-
 
 | Submitted | Built | Why |
 |---|---|---|
-| Two services (web + worker) joined by Upstash QStash | One service; background work via `after()` plus an outbox sweep; QStash transport ready behind `EVENT_TRANSPORT` | Phase 2 was planned only once everything else was live. The code boundary exists. |
+| Two services (web + worker) joined by Upstash QStash | One service; background work via `after()` plus an outbox sweep. The handlers sit behind one entry point (`src/server/worker/handlers.ts`), but QStash itself is **not wired yet** | Phase 2 was planned only once everything else was live. Messages and their events are saved in one write, so moving to QStash changes delivery only. |
 | Upstash Redis for limits and caches | Postgres tables (`core.cache`, `core.login_attempts`) and SQL rate limits | Fewer services and secrets, same behaviour at this traffic |
 | Vercel AI SDK, Drizzle | Google GenAI SDK, plain SQL | Direct access to Gemini thinking budgets and abort; simpler queries |
 | Hybrid retrieval | Whole KB in context (hybrid still available, `KB_MODE=hybrid`) | The eval chose it: 23/24 vs 18/24 |
 | Regex fast path for greetings | Removed: the planner routes everything | Agent-driven, as the brief asks (ADR-016) |
+| Zod, secret scan in CI, Docker Compose | All three now real (Zod checks config at start-up; Gitleaks scans the whole history; CI builds and starts the Docker image) | They were promised in the form; on 30 Dec the audit found they were missing or unused, so they were built |
+| — | Added: Candidate and Admin roles, Behaviour and quota tabs, live E2E after every deploy | See [details](docs/10-delivery/built-vs-submitted.md) |
 
 ## 14. Run it
 
@@ -323,20 +326,28 @@ npm run kb:ingest                   # KB chunks and embeddings (needed for KB_MO
 npm run dev                         # http://localhost:3000
 ```
 
+Or with Docker, the same build that CI checks: `docker compose up --build` (reads `.env.local`, serves http://localhost:3000). At start-up the server validates its configuration with Zod and stops with the variable's name if a required secret is missing.
+
 | Variable | Purpose |
 |---|---|
 | `GEMINI_API_KEY` | Gemini |
 | `ALUMNX_MCP_URL` | Your personal Alumnx Jobs MCP link (keep private) |
-| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon Postgres |
+| `DATABASE_URL` (`DATABASE_URL_UNPOOLED` for scripts) | Neon Postgres |
 | `SESSION_SECRET` | Signs session cookies and the IP HMAC |
-| `DEMO_USERNAME`, `DEMO_PASSWORD_HASH` | Login (plain `DEMO_PASSWORD` is used only when no hash is set) |
-| `MODEL_*`, `KB_MODE`, `DAILY_BUDGET_USD`, `EVENT_TRANSPORT`, `JOBS_ENABLED` | Models, retrieval mode, budget, transport, kill switch |
+| `DEMO_USERNAME`, `DEMO_ADMIN_BUTTON` | The shared admin behind the Admin button; `false` removes the button |
+| `DEMO_PASSWORD_HASH` (or `DEMO_PASSWORD`) | Optional password sign-in for scripts and real accounts |
+| `DAILY_BUDGET_USD`, `GLOBAL_DAILY_BUDGET_USD` | Spend cap per account (default $0.25) and for everyone (default $3) |
+| `GEMINI_RPD`, `GEMINI_RPM` | Quota limits shown on the dashboard (default 500 / 15) |
+| `GEMINI_CHAT_MODEL`, `GEMINI_FAST_MODEL`, `GEMINI_REASONING_MODEL`, `GEMINI_EMBED_MODEL` | Models |
+| `KB_MODE`, `JOBS_ENABLED` | Retrieval mode (`whole` or `hybrid`), job-search kill switch |
 
 | Script | What it does |
 |---|---|
 | `npm test` · `npm run typecheck` · `npm run lint` | Unit tests, types, lint (also in CI) |
 | `npm run eval:kb` · `npm run eval:jobs` · `npm run eval:agent` | Model evals against the real agent |
 | `npm run check:agent` | The MCP guide's part 5 checks |
+| `npm run e2e -- <url>` | The live end-to-end journey (also run by GitHub after each deploy) |
+| `docker compose up --build` | Run the app in Docker |
 | `npm run hash:password` | Prints the scrypt hash for `DEMO_PASSWORD_HASH` |
 | `npm run user:add -- <name> <user\|admin>` | Creates an account (scrypt hash); a generated password goes to `.env.local`, never printed |
 

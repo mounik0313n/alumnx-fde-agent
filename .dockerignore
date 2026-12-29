@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.github
+.vercel
+.claude
+.env*
+!.env.example
+docs
+eval-results
+coverage
+*.log
+*.tmp

@@ -1,0 +1,26 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint -- --quiet
+      - name: Unit tests (grounding, guardrails, security, ranking, MCP parsing, resume parsing)
+        run: npm test
+      - name: Dependency audit (high and critical)
+        run: npm audit --audit-level=high --omit=dev

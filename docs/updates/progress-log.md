@@ -73,6 +73,15 @@ Every step, in order, with its result. Newest day first. Mistakes are recorded t
 35. Removed every rule-based route: the planner now decides every message, and the composer starts at the same time so the first word stays fast. Added keyword job search, `recall_jobs`, reading scanned PDFs, sentiment from the planner call, and a complaint question type. ADR-016.
 36. Found the biggest live risk: the Gemini key is free tier (15 requests a minute per model, shared by all users). Cut calls per message, made quota errors jump straight to the stand-in model, and added an honest "busy" message. The real fix is enabling billing.
 
+### Agent guide review and hardening (31 Dec)
+- Checked the build against the agent build guide. Added: input sanitiser, run limits, PII and secret redaction,
+  instruction-leak block, scrypt password hash, Postgres login throttle with hashed IPs, same-origin checks,
+  security headers, SHA-256-keyed caches, delete a chat / delete my data, job kill switch (ADR-017).
+- UI: live agent steps, "How I answered" trace, follow-up suggestions, AI-generated label, Report, copy, stop,
+  drag-and-drop and paste upload, chat search and delete, dark mode, score gauges on job cards.
+- Dashboard: agent routes, guardrails fired, reported answers.
+- Evals: routing and safety suites through the real API; CI workflow. README rewritten with diagrams.
+
 ### Not done yet (honest)
 - Enable billing on the Gemini key (or use the Alumnx-provided key, if it arrives) before judges test.
 - Rotate the Gemini key, database password and session secret (planned 2 Jan), then update them on Vercel.

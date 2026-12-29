@@ -1,20 +1,20 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { timingSafeEqual, createHash } from "node:crypto";
+import { sameText, verifyPassword } from "./security";
 import { sql } from "./db";
 import type { Session } from "./types";
 
 const COOKIE = "ax_session";
 const key = () => new TextEncoder().encode(process.env.SESSION_SECRET!);
 
-function same(a: string, b: string) {
-  const h = (s: string) => createHash("sha256").update(s).digest();
-  return timingSafeEqual(h(a), h(b));
-}
 
 /** Checks the demo login from env and returns the user row, creating it once. */
 export async function verifyLogin(username: string, password: string): Promise<Session | null> {
-  const ok = same(username, process.env.DEMO_USERNAME!) && same(password, process.env.DEMO_PASSWORD!);
+  // Production stores only an scrypt hash (DEMO_PASSWORD_HASH); a plain DEMO_PASSWORD is accepted for local dev.
+  const hash = process.env.DEMO_PASSWORD_HASH;
+  const userOk = sameText(username, process.env.DEMO_USERNAME!);
+  const passOk = hash ? verifyPassword(password, hash) : sameText(password, process.env.DEMO_PASSWORD ?? "\u0000");
+  const ok = userOk && passOk;
   if (!ok) return null;
   const rows = await sql`insert into core.users (username, role) values (${username}, 'admin')
     on conflict (username) do update set username = excluded.username returning id, username, role`;

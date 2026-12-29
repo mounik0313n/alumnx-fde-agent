@@ -41,8 +41,25 @@ export type ChatEvent =
   | { type: "delta"; text: string }                        // streamed answer text
   | { type: "replace"; text: string }                      // grounding check replaced the answer
   | { type: "jobs"; jobs: JobCard[]; profile?: ResumeProfile }
-  | { type: "done"; category: string; citations: Citation[]; usage: MessageUsage; ttfwMs: number; grounded: boolean }
+  | { type: "plan"; plan: AgentPlan }                     // the planning agent's decision, before any tool runs
+  | { type: "step"; step: AgentStep }                      // a tool started or finished (same `tool`, state changes)
+  | { type: "done"; category: string; citations: Citation[]; usage: MessageUsage; ttfwMs: number; grounded: boolean;
+      groundingAction: GroundingAction; followUps: string[]; guardrails: string[] }
   | { type: "error"; message: string };
+
+/** What the planning agent decided for one message. */
+export type AgentPlan = {
+  category: string;
+  steps: string[];          // tools in order: search_kb, analyse_resume, get_profile, find_jobs, recall_jobs
+  jobQuery?: string;        // keywords for find_jobs, e.g. "react developer"
+  followUps: string[];      // up to 3 short questions the user may ask next
+  model: string;            // model that planned, or "fallback" if the planner failed
+  ms: number;               // planner latency
+};
+/** One tool run, shown in the UI's agent trace. */
+export type AgentStep = { tool: string; state: "start" | "done" | "error"; ms?: number; detail?: string };
+/** What the grounding check did: pass, passed after one retry, refused, or not needed. */
+export type GroundingAction = "pass" | "retry_pass" | "refused" | "skipped";
 
 export type ChatMessage = {
   id: string;
@@ -51,7 +68,10 @@ export type ChatMessage = {
   category: string | null;
   citations: Citation[] | null;
   jobs: JobCard[] | null;
-  meta: { usage?: MessageUsage; ttfwMs?: number; grounded?: boolean; attachment?: string };
+  meta: {
+    usage?: MessageUsage; ttfwMs?: number; grounded?: boolean; attachment?: string;
+    plan?: AgentPlan; steps?: AgentStep[]; groundingAction?: GroundingAction; followUps?: string[]; guardrails?: string[];
+  };
   feedback: "happy" | "neutral" | "unhappy" | null;
   createdAt: string;
 };

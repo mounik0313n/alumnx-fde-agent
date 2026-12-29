@@ -1,3 +1,4 @@
+import { sameOrigin } from "@/server/security";
 import { after } from "next/server";
 import { getSession } from "@/server/auth";
 import { runChat, type ChatOutcome } from "@/server/agent/run";
@@ -7,6 +8,7 @@ import { UserFacingError, type ChatEvent } from "@/server/types";
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return Response.json({ error: "Bad origin." }, { status: 403 });
   const session = await getSession();
   if (!session) return Response.json({ error: "Please log in." }, { status: 401 });
 

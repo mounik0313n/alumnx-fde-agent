@@ -1,7 +1,9 @@
+import { sameOrigin } from "@/server/security";
 import { getSession } from "@/server/auth";
 import { sql } from "@/server/db";
 
 export async function POST(req: Request) {
+  if (!sameOrigin(req)) return Response.json({ error: "Bad origin." }, { status: 403 });
   const s = await getSession();
   if (!s) return Response.json({ error: "Please log in." }, { status: 401 });
   const b = (await req.json().catch(() => ({}))) as { messageId?: string; rating?: string; comment?: string };

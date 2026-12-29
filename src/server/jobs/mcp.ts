@@ -178,12 +178,19 @@ export function mergeJobs(lists: RawJob[][]): RawJob[] {
   return [...byId.values()];
 }
 
+/** Portal answers are cached for 15 minutes under a SHA-256 of the tool and arguments (no raw resume text stored as a key). */
+async function cachedTool(name: string, args: Record<string, unknown>): Promise<string> {
+  const { cached } = await import("../cache");
+  const { sha256 } = await import("../security");
+  return (await cached(`mcp:v1:${name}:${sha256(JSON.stringify(args))}`, 15 * 60, () => callTool(name, args))).value;
+}
+
 export async function searchByResume(resumeText: string, opts: { topN?: number } = {}): Promise<RawJob[]> {
-  const text = await callTool("search_jobs_by_resume", { resumeText: resumeText.slice(0, 15_000), topN: opts.topN ?? 15 });
+  const text = await cachedTool("search_jobs_by_resume", { resumeText: resumeText.slice(0, 15_000), topN: opts.topN ?? 15 });
   return parseJobsMarkdown(text, "resume");
 }
 
 export async function searchByKeyword(keyword: string, opts: { topN?: number } = {}): Promise<RawJob[]> {
-  const text = await callTool("search_jobs_by_keyword", { keyword: keyword.slice(0, 80), topN: opts.topN ?? 10 });
+  const text = await cachedTool("search_jobs_by_keyword", { keyword: keyword.slice(0, 80).toLowerCase().trim(), topN: opts.topN ?? 10 });
   return parseJobsMarkdown(text, `kw:${keyword}`);
 }

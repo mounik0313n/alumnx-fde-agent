@@ -1,21 +1,66 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic colour tokens: components use these names, and dark mode swaps the values below. */
+:root {
+  --app: #f0f2f5;
+  --panel: #ffffff;
+  --subtle: #f3f5f7;
+  --line: #e2e6ea;
+  --ink: #111b21;
+  --ink-2: #3b4a54;
+  --muted: #667781;
+  --bubble-out: #d9fdd3;
+  --chat: #efeae2;
+  --chat-dot: rgba(7, 94, 84, 0.07);
+  --accent-soft: #e7f3f1;
+  --accent-soft-2: #d4ebe7;
+  --head: #075e54;
+}
+.dark {
+  --app: #0b141a;
+  --panel: #1f2c34;
+  --subtle: #26353e;
+  --line: #2f3e47;
+  --ink: #e9edef;
+  --ink-2: #c4ccd1;
+  --muted: #8696a0;
+  --bubble-out: #005c4b;
+  --chat: #0b141a;
+  --chat-dot: rgba(255, 255, 255, 0.035);
+  --accent-soft: #12332f;
+  --accent-soft-2: #18443e;
+  --head: #1f2c34;
+  color-scheme: dark;
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
   --color-wa-dark: #075e54;
   --color-wa-teal: #128c7e;
   --color-wa-green: #25d366;
-  --color-wa-bubble: #d9fdd3;
-  --color-wa-chat: #efeae2;
+  --color-wa-bubble: var(--bubble-out);
+  --color-wa-chat: var(--chat);
+  --color-app: var(--app);
+  --color-panel: var(--panel);
+  --color-subtle: var(--subtle);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-soft-2: var(--accent-soft-2);
+  --color-head: var(--head);
 }
 
-html, body { background: #f0f2f5; color: #111b21; }
+html, body { background: var(--app); color: var(--ink); }
 body { font-family: var(--font-sans); }
 
 .chat-bg {
-  background-color: #efeae2;
-  background-image: radial-gradient(rgba(7, 94, 84, 0.06) 1px, transparent 1px);
+  background-color: var(--chat);
+  background-image: radial-gradient(var(--chat-dot) 1px, transparent 1px);
   background-size: 18px 18px;
 }
 
@@ -23,5 +68,22 @@ body { font-family: var(--font-sans); }
 .dot { animation: blink 1.4s infinite both; }
 .dot:nth-child(2) { animation-delay: .2s; }
 .dot:nth-child(3) { animation-delay: .4s; }
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.rise { animation: rise .22s ease-out both; }
+
+@keyframes spin { to { transform: rotate(360deg) } }
+.spin { animation: spin .8s linear infinite; }
+
+@keyframes shimmer { 0% { background-position: -200% 0 } 100% { background-position: 200% 0 } }
+.shimmer {
+  background: linear-gradient(90deg, transparent 0%, color-mix(in srgb, var(--muted) 18%, transparent) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise, .spin, .shimmer, .dot { animation: none !important; }
+}
 
 :focus-visible { outline: 2px solid #128c7e; outline-offset: 2px; }

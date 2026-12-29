@@ -19,6 +19,10 @@ export type DashboardData = {
   byDay: { bucket: string; tokens: number; costUsd: number }[];
   byStage: { stage: string; calls: number; inputTokens: number; outputTokens: number; thinkingTokens: number; costUsd: number; avgLatencyMs: number }[];
   byModel: { model: string; calls: number; tokens: number; costUsd: number }[];
+  /** Agent ops: which tool routes the planner chose, which guardrails fired, and reports from users. */
+  routes: { route: string; count: number; avgMs: number }[];
+  guardrails: { name: string; count: number }[];
+  reports: { messageId: string; conversationId: string; reason: string; createdAt: string }[];
   conversations: {
     id: string; title: string; username: string; messages: number; tokens: number; costUsd: number; updatedAt: string;
     ratings: Record<string, number>; sentiment: Record<string, number>;
@@ -49,7 +53,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
   const s = since(range);
   const bucket = range === "24h" ? "hour" : "day";
 
-  const [kpi, cats, human, ai, agree, byDay, byStage, byModel, convs] = await Promise.all([
+  const [kpi, cats, human, ai, agree, byDay, byStage, byModel, convs, routes, guards, reports] = await Promise.all([
     sql`select
       (select count(distinct conversation_id) from core.messages where created_at >= ${s}::timestamptz) as conversations,
       (select count(*) from core.messages where created_at >= ${s}::timestamptz) as messages,
@@ -93,6 +97,15 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
           join core.messages m on m.id = s.message_id where m.conversation_id = c.id group by s.label) l) as sentiment
       from core.conversations c join core.users u on u.id = c.user_id
       where c.updated_at >= ${s}::timestamptz order by c.updated_at desc limit 100`,
+    sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(meta->'plan'->'steps')), ' → '), ''), 'direct reply') as route,
+        count(*) as count, avg((meta->>'totalMs')::float) as ms
+      from core.messages where role = 'assistant' and meta ? 'plan' and created_at >= ${s}::timestamptz
+      group by 1 order by 2 desc limit 12`,
+    sql`select g as name, count(*) as count from core.messages, jsonb_array_elements_text(coalesce(meta->'guardrails', '[]'::jsonb)) g
+      where role = 'assistant' and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
+    sql`select f.message_id, m.conversation_id, substr(f.comment, 10) as reason, f.created_at from core.feedback f
+      join core.messages m on m.id = f.message_id
+      where f.comment like '[report]%' and f.created_at >= ${s}::timestamptz order by f.created_at desc limit 20`,
   ]);
 
   const k = (kpi[0] ?? {}) as Row;
@@ -125,6 +138,10 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
       costUsd: n(r.cost), avgLatencyMs: n(r.lat),
     })),
     byModel: (byModel as Row[]).map((r) => ({ model: String(r.model), calls: n(r.calls), tokens: n(r.tokens), costUsd: n(r.cost) })),
+    routes: (routes as Row[]).map((r) => ({ route: String(r.route), count: n(r.count), avgMs: n(r.ms) })),
+    guardrails: (guards as Row[]).map((r) => ({ name: String(r.name), count: n(r.count) })),
+    reports: (reports as Row[]).map((r) => ({ messageId: String(r.message_id), conversationId: String(r.conversation_id),
+      reason: String(r.reason ?? ""), createdAt: new Date(String(r.created_at)).toISOString() })),
     conversations: (convs as Row[]).map((r) => ({
       id: String(r.id), title: String(r.title), username: String(r.username), messages: n(r.messages),
       tokens: n(r.tokens), costUsd: n(r.cost), updatedAt: new Date(String(r.updated_at)).toISOString(),

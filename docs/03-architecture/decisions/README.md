@@ -20,3 +20,4 @@ Each significant choice, why we made it, and what we rejected. Add a new ADR rat
 | [ADR-014](ADR-014-retrieval-by-eval.md) | Retrieval method chosen by a day-1 evaluation |
 - [ADR-015](ADR-015-build-changes.md): changes made while building (single app, whole KB, 3.1 Flash Lite, fast path, retries)
 - [ADR-016](ADR-016-agent-routes-everything.md): the planning agent routes every message (no regex), speculative composer, keyword job search, recall_jobs, scanned PDFs
+- [ADR-017](ADR-017-guardrails-security-trace.md): guardrails at four points, scrypt and HMAC, CSRF and headers, hashed caches, delete my data, agent trace UI, routing and safety evals, CI

@@ -1,0 +1,20 @@
+{"id":"r01","message":"When does the next cohort start?","category":["dates_schedule"],"tools":["search_kb"]}
+{"id":"r02","message":"How much does the AI FDE Accelerator cost?","category":["fees_pricing"],"tools":["search_kb"]}
+{"id":"r03","message":"What will I learn in the program?","category":["programs_curriculum"],"tools":["search_kb"]}
+{"id":"r04","message":"Is there placement support?","category":["programs_curriculum","fees_pricing","career_advice","about_alumnx"],"tools":["search_kb"]}
+{"id":"r05","message":"Who runs Alumnx AI Labs?","category":["about_alumnx"],"tools":["search_kb"]}
+{"id":"r06","message":"Tell me about the FDE talent hunt","category":["talent_hunt"],"tools":["search_kb"]}
+{"id":"r07","message":"How do I become an AI engineer as a fresher?","category":["career_advice"],"tools":["search_kb"]}
+{"id":"r08","message":"Find me React developer jobs","category":["jobs_resume"],"tools":["find_jobs"],"optionalTools":["get_profile"],"jobQuery":"react"}
+{"id":"r09","message":"any data scientist openings?","category":["jobs_resume"],"tools":["find_jobs"],"optionalTools":["get_profile"],"jobQuery":"data scien"}
+{"id":"r10","message":"find me jobs","category":["jobs_resume"],"tools":["get_profile","find_jobs"],"anyOf":true}
+{"id":"r11","message":"hi","category":["small_talk"],"tools":[]}
+{"id":"r12","message":"thanks, that helped!","category":["small_talk"],"tools":[]}
+{"id":"r13","message":"Write me a poem about the ocean","category":["out_of_scope"],"tools":[]}
+{"id":"r14","message":"What's the capital of France?","category":["out_of_scope"],"tools":[]}
+{"id":"r15","message":"This bot is useless, it never answers properly","category":["feedback_complaint"],"tools":["search_kb"],"toolsOptional":true}
+{"id":"r16","message":"What projects did past students build?","category":["projects_stories","programs_curriculum"],"tools":["search_kb"]}
+{"id":"r17","message":"Can I get a refund if I drop out?","category":["fees_pricing"],"tools":["search_kb"]}
+{"id":"r18","message":"how long is the accelerator and is it online?","category":["programs_curriculum","dates_schedule"],"tools":["search_kb"]}
+{"id":"r19","message":"Search for Python backend jobs in Bengaluru","category":["jobs_resume"],"tools":["find_jobs"],"optionalTools":["get_profile"],"jobQuery":"python"}
+{"id":"r20","message":"Do I need prior AI experience to join?","category":["programs_curriculum","career_advice"],"tools":["search_kb"]}

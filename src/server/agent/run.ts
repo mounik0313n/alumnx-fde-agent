@@ -11,8 +11,10 @@ import {
 import { findJobs } from "../jobs";
 import { extractResumeText, stripContactDetails, buildProfile } from "../jobs/resume";
 import {
-  UserFacingError, type ChatEvent, type Citation, type JobCard, type ResumeProfile, type Session, type StageUsage,
+  UserFacingError, type AgentStep, type ChatEvent, type Citation, type GroundingAction, type JobCard, type ResumeProfile,
+  type Session, type StageUsage,
 } from "../types";
+import { claimsJobsWithoutData, leaksInstructions, NO_JOBS_RAN, redactOutput, RUN_LIMITS, sanitiseInput } from "./guardrails";
 
 export type ChatInput = { session: Session; conversationId?: string; message: string; file?: File | null; saveProfile: boolean };
 export type ChatOutcome = { conversationId: string; userMessageId: string; assistantMessageId: string; turn: number } | null;
@@ -56,7 +58,7 @@ const MARKER = /\s?\[((?:s[0-9a-z.]+-\d+)(?:\s*,\s*s[0-9a-z.]+-\d+)*)\]/gi;
 export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }): AsyncGenerator<ChatEvent> {
   const t0 = Date.now();
   const { session } = input;
-  let message = input.message.trim().slice(0, 2000);
+  let message = sanitiseInput(input.message).slice(0, RUN_LIMITS.maxMessageChars);
   if (!message && input.file) message = "Please analyse my resume and find matching jobs.";
   if (!message) throw new UserFacingError("Please type a message.");
   // Limits and conversation in parallel (each Neon call is a round trip; ADR-013).
@@ -121,37 +123,59 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
 
   let plan: Plan;
   let plannerModel = "";
+  let plannerFailed = false;
+  const tPlan = Date.now();
   try {
     const recent = past.slice(-4).map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n");
     const r = await generate<Plan>({
       stage: "planner", model: models.fast(), system: PLANNER_SYSTEM, jsonSchema: PLAN_SCHEMA, temperature: 0,
-      contents: `attached=${Boolean(input.file)}\n<history>\n${recent}\n</history>\nMessage: ${message}`, ctx, timeoutMs: 4000,
+      contents: `attached=${Boolean(input.file)}\n<history>\n${recent}\n</history>\nMessage: ${message}`, ctx, timeoutMs: 6000,
     });
     usages.push(toStage(r.usage));
     plannerModel = r.usage.model;
-    plan = { ...r.data, jobQuery: r.data.jobQuery ?? "", steps: (r.data.steps ?? []).slice(0, 3) };
+    plan = { ...r.data, jobQuery: r.data.jobQuery ?? "", steps: (r.data.steps ?? []).slice(0, RUN_LIMITS.maxSteps) };
   } catch {
-    // Planner unavailable: answer from the KB, or read the attached resume.
+    // Planner unavailable (timeout or quota): degrade to a KB answer, or read the attached resume.
+    plannerFailed = true;
     plan = { category: "programs_curriculum", standaloneQuery: message, jobQuery: "", steps: input.file ? ["analyse_resume", "find_jobs"] : ["search_kb"] };
   }
-  // An attached file is always read, whatever the plan says.
-  if (input.file && !plan.steps.includes("analyse_resume")) plan.steps = ["analyse_resume", ...plan.steps.filter((x) => x !== "analyse_resume")].slice(0, 3) as Plan["steps"];
+  // Guardrails on the plan: only known tools (the JSON schema enforces the names), at most 3,
+  // analyse_resume only with a file, and an attached file is always read.
+  plan.steps = plan.steps.filter((x) => x !== "analyse_resume" || input.file) as Plan["steps"];
+  if (input.file && !plan.steps.includes("analyse_resume")) plan.steps = ["analyse_resume", ...plan.steps].slice(0, 3) as Plan["steps"];
+  const followUps = (plan.followUps ?? []).map((f) => f.trim()).filter((f) => f && f.length <= 90).slice(0, 3);
+  const guardrails: string[] = [];
+  if (plannerFailed) guardrails.push("planner_fallback");
+  if (plan.category === "out_of_scope") guardrails.push("off_topic_declined");
+  yield { type: "plan", plan: { category: plan.category, steps: plan.steps, jobQuery: plan.jobQuery || undefined, followUps,
+    model: plannerModel || "fallback", ms: Date.now() - tPlan } };
   const needsTools = plan.steps.some((x) => x !== "search_kb");
   if (spec && needsTools) { specAbort.abort(); spec = null; }
 
-  // 2. Run the tools the agent chose.
+  // 2. Run the tools the agent chose. Each run is reported as a step for the UI's agent trace.
   let hits: Hit[] = [];
   let profile: ResumeProfile | null = null;
   let resumeText = "";
   let jobs: JobCard[] = [];
   let jobsNote = "";
   let jobsAsked = false;
+  const trace: AgentStep[] = [];
+  const finish = (tool: string, t: number, detail: string): ChatEvent => {
+    const step: AgentStep = { tool, state: "done", ms: Date.now() - t, detail };
+    trace.push(step);
+    return { type: "step", step };
+  };
   if (spec) {
     hits = allChunks();
-    if (plan.steps.includes("search_kb")) yield { type: "status", text: "Searching the Knowledge Base" };
+    if (plan.steps.includes("search_kb")) {
+      yield { type: "step", step: { tool: "search_kb", state: "start" } };
+      yield finish("search_kb", Date.now(), `${hits.length} KB sections in context`);
+    }
   } else {
     for (const step of plan.steps) {
+      const t = Date.now();
       if (step === "search_kb") {
+        yield { type: "step", step: { tool: step, state: "start" } };
         yield { type: "status", text: "Searching the Knowledge Base" };
         if (kbMode() === "whole") {
           hits = allChunks();
@@ -164,39 +188,52 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
             hits = [...r.hits.filter((h) => !seen.has(h.id)), ...hits].slice(0, 6);
           }
         }
+        yield finish(step, t, `${hits.length} KB sections`);
       } else if (step === "analyse_resume" && input.file) {
+        yield { type: "step", step: { tool: step, state: "start" } };
         yield { type: "status", text: "Reading your resume" };
         resumeText = stripContactDetails(await extractResumeText(input.file, ctx, usages));
+        guardrails.push("contact_details_removed");
         const r = await buildProfile(resumeText, ctx);
-        usages.push(r.usage);
+        if (r.usage.model !== "cache") usages.push(r.usage);
         profile = r.profile;
         if (input.saveProfile) {
           await sql`insert into core.profiles (user_id, profile) values (${session.userId}, ${JSON.stringify(profile)})
             on conflict (user_id) do update set profile = excluded.profile, updated_at = now()`;
         }
+        yield finish(step, t, `${profile.headline} · ${profile.yearsExperience} yrs · ${profile.skills.length} skills${r.usage.model === "cache" ? " · cached" : ""}`);
       } else if (step === "get_profile") {
+        yield { type: "step", step: { tool: step, state: "start" } };
         const rows = (await sql`select profile from core.profiles where user_id = ${session.userId}`) as { profile: ResumeProfile }[];
         profile = rows[0]?.profile ?? null;
+        yield finish(step, t, profile ? profile.headline : "no saved profile");
       } else if (step === "recall_jobs") {
+        yield { type: "step", step: { tool: step, state: "start" } };
         jobsAsked = true;
         const rows = (await sql`select jobs from core.messages where conversation_id = ${conversationId}
           and role = 'assistant' and jobs is not null order by created_at desc limit 1`) as { jobs: JobCard[] }[];
         jobs = rows[0]?.jobs ?? [];
         if (!jobs.length) jobsNote = "No jobs were shown earlier in this chat.";
+        yield finish(step, t, `${jobs.length} jobs from earlier in this chat`);
       } else if (step === "find_jobs") {
         jobsAsked = true;
         if (!profile && !plan.jobQuery.trim()) continue; // the composer asks for a resume or a keyword
+        if (process.env.JOBS_ENABLED === "false") { jobsNote = "Job search is switched off for maintenance right now."; guardrails.push("kill_switch_jobs"); continue; }
+        yield { type: "step", step: { tool: step, state: "start", detail: plan.jobQuery || undefined } };
         yield { type: "status", text: plan.jobQuery ? `Searching Alumnx jobs for "${plan.jobQuery}"` : "Finding and ranking jobs on Alumnx" };
         const r = await findJobs(profile, resumeText || profile?.summary || "", ctx, plan.jobQuery);
         usages.push(...r.usages);
         jobs = r.jobs;
         jobsNote = r.note ?? "";
         yield { type: "jobs", jobs, profile: profile ?? undefined };
+        yield finish(step, t, `${jobs.length} jobs ranked${plan.jobQuery ? ` for "${plan.jobQuery}"` : ""}${jobsNote ? ` · ${jobsNote}` : ""}`);
       }
     }
   }
 
   // 3. Compose and stream the reply.
+  const tCompose = Date.now();
+  yield { type: "step", step: { tool: "compose", state: "start" } };
   let answer = "";
   let ttfwMs = 0;
   const cited = new Set<string>();
@@ -208,6 +245,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
       : !profile && !plan.jobQuery ? "(no resume yet: ask the user to attach a PDF or Word resume, or name a role or skill)"
       : "(no matching jobs found)"
     }${plan.jobQuery ? `\nsearched for: ${plan.jobQuery}` : ""}${jobsNote ? `\nnote: ${jobsNote}` : ""}</jobs>`;
+    const speculative = Boolean(spec);
     const s = spec ?? stream({
       stage: "composer", model: models.chat(), system: COMPOSER_SYSTEM, temperature: 0.3, ctx,
       contents: composeInput({ hits, profile, jobs, jobsBlock, standalone: plan.standaloneQuery }),
@@ -232,12 +270,14 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     }
     const tail = emit(true);
     if (tail) yield { type: "delta", text: tail };
-    usages.push(toStage(await s.done));
+    const u = await s.done;
+    usages.push(toStage(u));
+    yield finish("compose", speculative ? t0 : tCompose, `${u.model} · ${u.outputTokens} tokens${speculative ? " · started in parallel with the planner" : ""}`);
   }
 
   // Grounding check (ADR-012)
   let grounded = true;
-  let groundingAction: "pass" | "retry_pass" | "refused" | "skipped" = "skipped";
+  let groundingAction: GroundingAction = "skipped";
   let missingFacts: string[] = [];
   const retrieved = new Map(hits.map((h) => [h.id, `${h.section}\n${h.content}`]));
   const trusted = `support@alumnx.com\n${message}\n${JSON.stringify(profile ?? {})}\n${JSON.stringify(jobs)}`;
@@ -247,7 +287,10 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     grounded = g.ok;
     missingFacts = [...g.missingFacts, ...g.badCitations];
     groundingAction = "pass";
-    if (!g.ok) {
+    if (!g.ok && usages.length >= RUN_LIMITS.maxModelCalls) {
+      display = SAFE_REFUSAL; cited.clear(); groundingAction = "refused"; guardrails.push("run_limit");
+      yield { type: "replace", text: display };
+    } else if (!g.ok) {
       yield { type: "status", text: "Double-checking the facts" };
       try {
         const r = await generate({
@@ -269,6 +312,29 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     }
   }
 
+  if (groundingAction === "retry_pass") guardrails.push("facts_rewritten");
+  if (groundingAction === "refused") guardrails.push("unverified_answer_refused");
+  trace.push({ tool: "verify", state: "done", detail: groundingAction });
+  yield { type: "step", step: { tool: "verify", state: "done", detail: groundingAction } };
+  // Output guardrail: never show the assistant's own instructions, whatever the user tried.
+  if (leaksInstructions(display)) {
+    display = SAFE_REFUSAL; cited.clear(); guardrails.push("instruction_leak_blocked");
+    yield { type: "replace", text: display };
+  }
+
+  // Output guardrail: no jobs may be presented unless a job tool returned them in this run.
+  if (claimsJobsWithoutData(display, jobs.length)) {
+    display = NO_JOBS_RAN; cited.clear(); guardrails.push("unbacked_jobs_blocked");
+    yield { type: "replace", text: display };
+  }
+
+  // Output guardrail: secrets never, and emails or phone numbers only when they came from trusted text.
+  const red = redactOutput(display, `${trusted}\n${[...retrieved.values()].join("\n")}`);
+  if (red.redacted.length) {
+    display = red.text; guardrails.push(...new Set(red.redacted.map((x) => `${x}_redacted`)));
+    yield { type: "replace", text: display };
+  }
+
   // Save the reply and its event in one transaction (outbox)
   const citations: Citation[] = [...cited].filter((id) => retrieved.has(id))
     .map((id) => ({ id, section: hits.find((h) => h.id === id)!.section }));
@@ -277,7 +343,9 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     totalTokens: usages.reduce((s, u) => s + u.inputTokens + u.outputTokens + u.thinkingTokens, 0),
     totalCostUsd: usages.reduce((s, u) => s + u.costUsd, 0),
   };
-  const meta = { usage, ttfwMs, grounded, groundingAction, missingFacts, kbMode: kbMode(), totalMs: Date.now() - t0 };
+  const meta = { usage, ttfwMs, grounded, groundingAction, missingFacts, kbMode: kbMode(), totalMs: Date.now() - t0,
+    plan: { category: plan.category, steps: plan.steps, jobQuery: plan.jobQuery || undefined, followUps, model: plannerModel || "fallback" },
+    steps: trace, followUps, guardrails };
   const turn = Math.floor(past.length / 2) + 1;
   await userSaved;
   await sql.transaction([
@@ -292,5 +360,5 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     sql`insert into raw.events (type, payload) values ('message.created', ${JSON.stringify({ conversationId, userMessageId, assistantMessageId, turn })})`,
   ]);
   outcome.value = { conversationId, userMessageId, assistantMessageId, turn };
-  yield { type: "done", category: plan.category, citations, usage, ttfwMs, grounded: groundingAction !== "refused" };
+  yield { type: "done", category: plan.category, citations, usage, ttfwMs, grounded: groundingAction !== "refused", groundingAction, followUps, guardrails };
 }

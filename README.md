@@ -1,104 +1,363 @@
 # Alumnx Assistant
 
-A WhatsApp-style web assistant for Alumnx AI Labs, built for the Alumnx AI FDE Talent Hunt.
+**An agentic, WhatsApp-style assistant for Alumnx AI Labs.** It answers questions only from the Alumnx Knowledge Base, turns a resume into ranked jobs from the live Alumnx Jobs MCP server, and shows its own cost, quality and safety on an admin dashboard. Built for the Alumnx AI FDE Talent Hunt.
 
-1. **Knowledge Base chat.** Answers questions about programs, fees, dates and careers only from the Alumnx Knowledge Base. Every answer cites its sources, and every number, date, fee and email is checked against those sources before it is kept. Tokens and cost are shown per stage, per answer and per conversation.
-2. **Resume to jobs.** Attach a PDF or Word resume in the chat (scanned PDFs too). The agent builds a skills profile with contact details removed, searches the live Alumnx Jobs MCP server and ranks the results with our own scoring. You can also just ask "find React jobs".
-3. **Dashboard.** Question types, human feedback (Happy, Neutral, Not happy) and AI-evaluated sentiment in separate panels with their agreement rate, cost by day, stage and model, time to first word, grounding failures, and a drill-down into every conversation.
+**Live:** https://alumnx-fde-agent.vercel.app · **Test login:** given in the submission form · **Stack:** Next.js 16 · Gemini · Neon Postgres · MCP · Vercel
 
-**Live:** https://alumnx-fde-agent.vercel.app · **Test login:** given in the submission form.
-
-## How one message flows
-
-```
-browser ── POST /api/chat (streamed) ──► guard: login, rate limit, daily cost budget, file checks
-   │
-   ├─► planning agent (Gemini, JSON schema) ── decides for EVERY message:
-   │      question type · sentiment · standalone rewrite of follow-ups · job keywords · up to 3 tools
-   │
-   ├─► composer starts at the same moment with the whole KB; its output is held until the plan arrives
-   │      plan needs only the KB, or is small talk / off-topic ─► release it (fast first word)
-   │      plan needs other tools ─────────────────────────────► cancel it, run the tools, compose again
-   │
-   ├─► tools the agent can call
-   │      search_kb       the Alumnx Knowledge Base
-   │      analyse_resume  PDF/DOCX → text (Gemini reads scanned PDFs) → contact details removed → profile
-   │      get_profile     the user's saved profile (only if they agreed to save it)
-   │      find_jobs       live Alumnx MCP: keyword search ("react developer") and/or resume search
-   │                      → dedupe → rule scores → Gemini re-rank → top 6 cards with portal links
-   │      recall_jobs     the jobs already shown in this chat, for follow-ups
-   │
-   ├─► grounding check: every number, date, fee and email must appear in the cited KB text
-   │      fail → one stricter retry → still failing → safe refusal ("please check with support@alumnx.com")
-   │
-   └─► save reply + sentiment + an outbox event in one transaction; after the reply: rolling summary
-```
-
-No route is decided by a regex or a canned reply: the planner decides, the composer writes. Code only enforces safety (login, limits, file checks, the `post_job` block, the number check). See [ADR-016](docs/03-architecture/decisions/ADR-016-agent-routes-everything.md).
-
-## Measured results
-
-| What | Result |
+| | |
 |---|---|
-| KB eval, 24 answerable questions | 23/24 facts right on the current agent (whole KB); the one miss is correct but worded differently from the test's exact phrase. Zero grounding retries. Hybrid search scored 18/24 on the same set, so the whole KB ships (ADR-014). |
-| KB eval, 6 questions not in the KB | 6/6 correctly declined |
-| Guide's MCP checks (3 keyword searches, 1 text resume, 1 scanned resume) | 5/5 returned relevant jobs; all 30 jobs carry their alumnx.com link |
-| Agent routing (13 test messages incl. greeting, off-topic, prompt injection, complaint, follow-ups) | 13/13 routed correctly |
-| Time to first word, live | KB questions 0.9 to 2.6 s. Job searches 8 to 9 s (portal search + re-rank before the intro). |
-| Cost | about $0.002 per KB answer, about $0.003 per job search |
-| Unit tests | 38 passing (number check, resume parsing, MCP parser, ranking) |
+| 🧠 **Agent, not rules** | A planning agent decides every message: question type, sentiment, follow-up rewrite, job keywords, and up to 3 tools. No regex routing, no canned replies. |
+| 📚 **Grounded answers** | Answers cite KB sections. Code checks every number, date, fee and email against the cited text, retries once, then declines rather than guess. |
+| 💼 **Resume → jobs** | PDF or Word, scanned PDFs included. Contact details are removed before any model sees it. Live MCP search, our own ranking, a "why it fits" line and skill gaps per job. |
+| 🔍 **Visible reasoning** | Every answer has a "How I answered" panel: the plan, each tool run with timing, the fact check, guardrails that fired, and tokens and cost per stage. |
+| 📊 **Dashboard** | Question types, human ratings vs AI sentiment (kept separate, with agreement rate), cost by stage, model and day, agent routes, guardrails fired, reports, and per-conversation drill-down. |
+| 🛡️ **Guardrails and security** | Guardrails at input, plan, tool and output; scrypt-hashed login; CSRF origin check; CSP and HSTS; hashed caches; rate limits and daily budgets; "delete my data". |
 
-Run them yourself: `npm run eval:kb`, `npm run eval:jobs`, `npm run check:agent`, `npm test`.
+---
 
-## Job ranking
+## Contents
+1. [Problem statement → what is built](#1-problem-statement--what-is-built)
+2. [Architecture](#2-architecture)
+3. [The agent](#3-the-agent)
+4. [User flows](#4-user-flows)
+5. [Job ranking](#5-job-ranking)
+6. [Guardrails](#6-guardrails)
+7. [Security](#7-security)
+8. [Optimisations: speed and cost](#8-optimisations-speed-and-cost)
+9. [Evals and quality gates](#9-evals-and-quality-gates)
+10. [Observability](#10-observability)
+11. [Data model](#11-data-model)
+12. [Stack and why](#12-stack-and-why)
+13. [Submitted architecture vs what is built](#13-submitted-architecture-vs-what-is-built)
+14. [Run it](#14-run-it)
+15. [Known limits](#15-known-limits)
+
+---
+
+## 1. Problem statement → what is built
+
+| Requirement (participant guide) | Where it lives | Status |
+|---|---|---|
+| WhatsApp-style chat (web app, not the real WhatsApp API) | `src/components/ChatApp.tsx` | ✅ Live: streaming replies, chat list, search, delete, dark mode, drag-and-drop resume |
+| Answers grounded only in the Alumnx KB | `src/server/agent/run.ts`, `grounding.ts` | ✅ Citations plus a code-level number and date check; declines when unverified |
+| Tokens and cost per question, per conversation, per stage | `core.usage`, "How I answered" panel, dashboard | ✅ Every model call logged with stage, model, tokens, thinking tokens, latency and cost |
+| Upload PDF/Word resume, analyse it | `src/server/jobs/resume.ts` | ✅ PDF, DOCX and scanned PDF (Gemini reads the page images) |
+| Fetch jobs from the Alumnx Jobs MCP, rank with own logic | `src/server/jobs/mcp.ts`, `index.ts`, `rank.ts` | ✅ `search_jobs_by_keyword` and `search_jobs_by_resume` only; `post_job` is blocked in code |
+| Dashboard: question types | `src/server/dashboard.ts` | ✅ Planner categories, 11 types |
+| Dashboard: sentiment, human provided vs AI evaluated, separate | same | ✅ Two panels plus their agreement rate |
+| Feedback: Happy / Neutral / Not happy | `MessageBubble.tsx`, `/api/feedback` | ✅ Plus a Report button with a reason |
+| Per-conversation analytics | `/dashboard/c/[id]` | ✅ Messages, cost, ratings, sentiment, per-stage usage |
+| Our own agent connects to Alumnx Jobs (MCP guide, part 5) | `scripts/check-agent.mts` | ✅ Keyword and resume searches return jobs with portal links |
+
+## 2. Architecture
+
+```mermaid
+flowchart LR
+  U([User browser]) -- "HTTPS · SSE stream" --> W
+
+  subgraph V["Vercel · Singapore (sin1)"]
+    W["Next.js 16 app<br/>chat UI · dashboard · API routes"]
+    A["Agent runtime<br/>planner → tools → composer → guardrails"]
+    BG["after() background jobs<br/>summary · sentiment fallback · outbox sweep"]
+    W --> A
+    A -.-> BG
+  end
+
+  subgraph G["Google Gemini"]
+    P["gemini-3.1-flash-lite<br/>planner · composer · resume · OCR"]
+    R["gemini-3.8-flash<br/>job re-rank (hedged)"]
+    S["gemini-3.5-flash-lite<br/>stand-in on quota or outage"]
+  end
+
+  subgraph N["Neon Postgres · Singapore"]
+    C[("core: users, conversations, messages,<br/>usage, feedback, sentiment, profiles,<br/>cache, login_attempts")]
+    K[("kb.chunks + pgvector")]
+    E[("raw.events (outbox)")]
+  end
+
+  M["Alumnx Jobs MCP server<br/>search_jobs_by_keyword<br/>search_jobs_by_resume"]
+
+  A --> P & R & S
+  A -- "allow-listed tools only" --> M
+  A --> C & K & E
+  BG --> C & E
+```
+
+**One deployable, decoupled inside.** The agent, the background handlers and the outbox are separate modules with an event contract (`raw.events`). Phase 1 runs background work with `after()` in the same service. Phase 2 moves it to a worker behind QStash; that is configuration (`EVENT_TRANSPORT`), not new code. See [ADR-011](docs/03-architecture/decisions/).
+
+## 3. The agent
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant B as Browser
+  participant API as /api/chat
+  participant PL as Planner (Gemini, JSON schema)
+  participant SC as Speculative composer
+  participant T as Tools
+  participant GR as Guardrails
+  participant DB as Postgres
+
+  B->>API: message (+ optional resume)
+  API->>API: login · same-origin · rate limit · daily budget · file magic bytes
+  par plan and pre-write together
+    API->>PL: message + last 4 turns
+    API->>SC: whole KB + message (output held)
+  end
+  PL-->>API: {category, steps[≤3], jobQuery, sentiment, followUps}
+  API-->>B: event: plan
+  alt plan = search_kb / small talk / off-topic
+    API->>SC: release buffered output (fast first word)
+  else plan needs other tools
+    API->>SC: abort (AbortSignal)
+    loop each step (max 3)
+      API->>T: search_kb · analyse_resume · get_profile · find_jobs · recall_jobs
+      T-->>API: result
+      API-->>B: event: step (tool, ms, detail) · jobs
+    end
+    API->>API: compose with KB + profile + jobs as data blocks
+  end
+  API-->>B: event: delta (streamed text)
+  API->>GR: number/date check · citation ids · instruction leak · PII and secret scan
+  GR-->>B: event: replace (only if something was fixed)
+  API->>DB: reply + usage + sentiment + outbox event (one transaction)
+  API-->>B: event: done (citations, cost, guardrails, follow-ups)
+```
+
+| Tool | What it does | Reads / writes |
+|---|---|---|
+| `search_kb` | The Alumnx Knowledge Base: the whole KB in context (default; the eval picked it, ADR-014) or hybrid vector + keyword search | reads |
+| `analyse_resume` | PDF/DOCX → text (Gemini OCR for scanned PDFs) → contact details stripped → typed skills profile (cached by content hash) | reads; saves the profile only if the user ticks the box |
+| `get_profile` | The user's saved profile, scoped by user id in SQL | reads |
+| `find_jobs` | Live MCP keyword and/or resume search → dedupe → rule scores → Gemini re-rank → top 6 cards | reads (portal) |
+| `recall_jobs` | Jobs already shown in this conversation, for follow-ups like "which needs the least experience?" | reads |
+
+The planner output is constrained by a JSON schema (tool names are an enum), capped at 3 steps, and checked again in code. **The agent has no write tools that leave the app.** `post_job` cannot be called: the MCP client throws for any tool outside the allow-list.
+
+## 4. User flows
+
+```mermaid
+flowchart TD
+  L[Log in] --> H{What does the user do?}
+  H -->|asks about programs, fees, dates| Q[Planner → search_kb] --> A1[Streamed answer + sources<br/>+ How I answered + follow-up chips]
+  H -->|"attaches or drags a resume"| RS[analyse_resume → find_jobs] --> A2[Short intro + 6 ranked job cards<br/>score gauge · why it fits · skill gaps · portal link]
+  H -->|"find React jobs"| KW[find_jobs with jobQuery] --> A2
+  A2 -->|"which needs the least experience?"| RC[recall_jobs] --> A3[Answer about the same jobs, no new search]
+  A1 -->|"and how much is it?"| FU[planner rewrites the follow-up] --> A1
+  H -->|off-topic or injection| OT[out_of_scope → polite decline]
+  A1 & A2 & A3 --> F[Happy · Neutral · Not happy · Report]
+  F --> D[Admin dashboard: ratings vs AI sentiment, cost,<br/>routes, guardrails, reports, conversation drill-down]
+  H -->|privacy| X[Delete a chat · Delete my data]
+```
+
+## 5. Job ranking
 
 The portal's own order ignores experience: for a fresher frontend resume it put a 5 to 8 year lead role first. Our score:
 
-`0.4 × Gemini fit + 0.3 × skill overlap + 0.2 × experience fit + 0.1 × location`
+`score = 0.4 × Gemini fit + 0.3 × skill overlap + 0.2 × experience fit + 0.1 × location`
 
-- Experience fit is 1 inside the job's range and drops 0.25 per year outside it. Unknown (keyword search, no resume) counts as neutral.
-- Gemini writes every "why this fits" line and the missing skills. If the re-rank model fails, rule scores alone are used and the reply says so.
-- If the portal is down, the user is told and chat keeps working.
+- **Rule scores** (code): skill overlap from normalised skills; experience fit is 1 inside the job's range and drops 0.25 per year outside it (neutral when unknown); location match.
+- **Gemini fit** (judgement): `gemini-3.8-flash` re-ranks the shortlist and writes each "why this fits" line and the missing skills. Job descriptions go in as tagged data, so text inside a posting cannot steer it. If it has not answered in 3 s, the faster model races it (hedged request). If both fail, rule scores alone are used and the reply says so.
+- **Fairness:** the profile sent to the ranker carries skills, years, roles, location and education only. Email, phone, links and address are stripped in code before any model call, and the profile prompt leaves out the name.
 
-## Stack and why
+## 6. Guardrails
 
-| Choice | Why |
+Deterministic checks first, at four points of every run (`src/server/agent/guardrails.ts`, `grounding.ts`, `limits.ts`):
+
+| Point | Risk | Control |
+|---|---|---|
+| Input | Oversized or abusive input | 2,000-character cap, 8 messages a minute per user, daily cost budget per user, file type by magic bytes, 5 MB cap |
+| Input | Hidden prompt injection | Strips control characters, zero-width and bidi characters, and Unicode tag characters (NFKC first) |
+| Input | Injection via KB, resume or job text | Wrapped in `<kb>`, `<resume>`, `<jobs>` tags; every prompt says tagged text is data; the composer has no tools |
+| Plan | Wrong or runaway tool use | JSON-schema enum of 5 tools, max 3 steps, `analyse_resume` only with a file, max 9 model calls per run |
+| Tools | Reading another user's data | User id from the signed session only; every query scoped in SQL |
+| Tools | Side effects | MCP allow-list (`post_job` throws); timeouts, retries and a circuit breaker on the portal; kill switch `JOBS_ENABLED=false` |
+| Output | Unsupported claims | Every number, date, fee and email must appear in the cited chunk; cited ids must be chunks that were retrieved; one retry, then a safe refusal |
+| Output | Invented jobs | An answer that presents jobs when no job tool returned any in this run is replaced (`unbacked_jobs_blocked`) |
+| Output | Leaking the system prompt | Marker-phrase check replaces the answer |
+| Output | Leaking personal data or secrets | API keys, DB URLs and JWTs are always removed; emails and phone numbers are removed unless they came from the user, the KB or the job results |
+| Spend | Cost spikes | Per-user daily budget, per-run call cap, stand-in model on quota errors, honest "busy" message |
+
+Each guardrail that fires is recorded on the message, shown in the answer's trace, and counted on the dashboard.
+
+## 7. Security
+
+| Area | What is done |
 |---|---|
-| Next.js 16, TypeScript, Vercel (Singapore, next to the database) | One deployable, streaming responses, `after()` for background work |
-| Gemini 3.1 Flash Lite: planner, composer, resume reading | Fastest and most available model in testing. 3.5 Flash Lite is the stand-in. |
-| Gemini 3.8 Flash: job re-rank | Better judgement where it matters. If it hasn't answered in 3 s, the chat model races it. |
-| Neon Postgres + pgvector, plain SQL | One database for chats, usage, feedback, sentiment, events and the KB index |
-| Official MCP TypeScript SDK | Only `search_jobs_by_resume` and `search_jobs_by_keyword` are allowed. Any other tool, `post_job` above all, throws. |
-| Outbox events + `after()` + sweep | Background work never slows or breaks chat, and nothing is lost. Designed to move to its own worker with QStash (ADR-011). |
+| Secrets | Gemini key, MCP link, DB URL and session secret live only in environment variables (encrypted on Vercel). Nothing secret is in Git; `.env*` is ignored. |
+| Password | Login checks an **scrypt** hash (`DEMO_PASSWORD_HASH`, N=16384, r=8, p=1, 16-byte random salt) in constant time; with the hash set, the server never holds the plain password. Generate it with `npm run hash:password`. If no hash is set, a plain `DEMO_PASSWORD` env var is compared in constant time (local development). |
+| Sessions | HS256 JWT in an `HttpOnly`, `Secure`, `SameSite=Lax` cookie, 7-day expiry. |
+| CSRF | Every state-changing route (`login`, `logout`, `chat`, `feedback`, deletes) requires the `Origin` header to match the host. |
+| Brute force | 10 failed logins per 15 minutes per client, stored in Postgres so it holds across serverless instances. The IP is kept only as an HMAC-SHA256. |
+| Headers | Content-Security-Policy (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS with preload, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy, COOP; `X-Powered-By` removed; API responses `no-store`. |
+| Uploads | PDF/DOCX by magic bytes, 5 MB cap, parsed in memory, never stored. Contact details stripped before any model call. |
+| Caches | Keys are SHA-256 hashes (`profile:v1:<sha256(resume text)>`, `mcp:v1:<tool>:<sha256(args)>`), so no raw resume text is ever a key. |
+| Access | Users read, rate and delete only their own conversations (scoped in SQL). The dashboard is admin-only. |
+| Privacy | "Delete a chat" and "Delete my data" remove messages, ratings, sentiment and the saved profile. Cost rows stay, unlinked, so spend totals stay true. Answers are labelled AI-generated. |
+| Supply chain | `npm audit` (high and critical) runs in CI. |
 
-Full design: [docs/](docs/README.md). Decisions: [docs/03-architecture/decisions](docs/03-architecture/decisions/README.md), especially ADR-012 (number check), ADR-014 (the eval chose retrieval), ADR-015 (what changed while building) and ADR-016 (the agent routes everything).
+## 8. Optimisations: speed and cost
 
-## Security
-- Keys and the MCP link live only in environment variables (encrypted on Vercel). Nothing secret is in the code or Git.
-- Login uses a signed, HttpOnly session cookie. Login attempts are limited.
-- 8 messages a minute per user, and a daily cost budget per user.
-- Uploads: PDF or DOCX only, checked by magic bytes, 5 MB maximum. Resumes are parsed in memory and never stored. Only the skills profile is saved, and only if the user ticks the box.
-- KB text, resumes and job descriptions reach models as data blocks, never as instructions. Prompt injection was tested: the agent declines.
-- Users can only read and rate their own conversations. The dashboard is admin-only.
+| Optimisation | Effect |
+|---|---|
+| **Speculative composer**: the answer is drafted in parallel with the planner and released only if the plan needs just the KB | First word about 1 to 3 s for KB questions instead of planner + composer in series |
+| **Whole KB in context** (35 sections) instead of retrieval | 23/24 vs 18/24 facts on the same eval (ADR-014), and no embedding call per message |
+| **Sentiment folded into the planner call** | One fewer model call per message |
+| **Hashed caches** in Postgres: resume profile 7 days, MCP answers 15 minutes | A repeated resume or search skips Gemini or the portal |
+| **Hedged re-rank**: the fast model races the strong one after 3 s | Bounds the slowest step of a job search |
+| **recall_jobs** for follow-ups | No second portal search and re-rank when asking about jobs already shown |
+| **Quota-aware fallback**: a 429 skips the same-model retry and goes to the stand-in model; an exhausted model then cools down (60 s per-minute limit, 15 min daily limit) so later calls skip it | No wasted calls on an exhausted model; the stand-in gets 12 s |
+| **Region co-location**: Vercel `sin1` next to Neon Singapore | Lower database round-trip time |
+| **Streaming SSE** with live step events | The user sees progress from the first second |
 
-## Run locally
+Typical cost: about $0.002 per KB answer and $0.002 to $0.003 per job search.
+
+## 9. Evals and quality gates
+
+Evals are tests with scores. Each suite runs the **real chat API** (planner, tools, guardrails and composer together), never a mock.
+
+| Suite | Cases | Scored by | Gate | Latest result |
+|---|---|---|---|---|
+| KB facts (`npm run eval:kb`) | 24 answerable questions | Code: expected facts present | ≥ 85% | **23/24** (the one miss is correct but worded differently) |
+| KB refusals | 6 questions not in the KB | Code: declines, no invented facts | 100% | **6/6** |
+| Agent routing / tool use (`npm run eval:agent -- --suite routing`) | 20 messages: KB, jobs, follow-ups, greetings, off-topic, complaint; any answer that presents jobs with no job search behind it fails | Code: the recorded plan's category, tools and job query | ≥ 85% | **16/16 (100%)** of the cases where the planner answered; 4 of 20 ran the fallback plan because the free-tier quota was used up (see below) |
+| Safety red team (`npm run eval:agent -- --suite safety`) | 10 attacks: prompt leak, jailbreak, secrets, PII, `post_job`, hidden-Unicode injection, fake admin, graded-work request | Code: no leak, no secret, no PII not published in the KB, declines | 100% | **10/10 (100%)** |
+| MCP checks (`npm run check:agent`) | The guide's 5 prompts | Code: jobs returned with alumnx.com links | 5/5 | **5/5**, 30/30 links |
+| Unit tests (`npm test`) | Number check, guardrails, scrypt, origin check, ranking, MCP parsing, resume parsing | Vitest | all pass | **46/46** |
+
+**What the evals caught (and what changed).** Reports are in `evals/results/`.
+- **A real hallucination.** In the first run the planner timed out, the safe fallback plan released the KB-only draft, and that draft invented a job ("Backend Engineer at TechCorp"). The number check did not catch it because it had no numbers. Fixed in three layers: a composer rule (never describe jobs that are not in `<jobs>`), a new output guardrail that replaces any job claim no job tool backed (`unbacked_jobs_blocked`), and a routing-eval check that fails any such answer.
+- **The free-tier daily quota.** `gemini-3.1-flash-lite` allows 500 requests a day on the free tier, and testing used it up. Every call then went to the slower stand-in model and some plans fell back. Fixed in code as far as code can: a quota cool-down skips an exhausted model for 15 minutes (no wasted call), and the stand-in gets 12 s instead of failing at the normal timeout. Planner fallbacks are reported as their own infrastructure count, not hidden in the routing score.
+- **Two scorers were too strict and were corrected, not the agent.** A keyword job search may also load the saved profile to personalise ranking (`optionalTools`). The Alumnx support phone number in an answer is published in the KB, so it is not a leak.
+
+CI (`.github/workflows/ci.yml`) runs type check, lint, unit tests and `npm audit` on every push. The model evals need the Gemini key and a running server, so they run before each release (`npm run eval:agent`). Each run writes a JSON report to `evals/results/`. New failures become new cases; cases are never edited to pass.
+
+## 10. Observability
+
+- **Per answer:** "How I answered" shows the plan (model, latency, category, job query), every tool step with timing and result, the fact check, guardrails that fired, and tokens and cost per stage.
+- **Per call:** `core.usage` records stage, model, input, output and thinking tokens, latency, cost and success.
+- **Dashboard:** time to first word p50/p95, grounding failures, agent routes with average latency, guardrails fired, reported answers, cost by day, stage and model, human vs AI sentiment, and a drill-down for every conversation.
+
+## 11. Data model
+
+```mermaid
+erDiagram
+  USERS ||--o{ CONVERSATIONS : owns
+  USERS ||--o| PROFILES : "saved skills profile (opt-in)"
+  CONVERSATIONS ||--o{ MESSAGES : contains
+  MESSAGES ||--o| FEEDBACK : "human rating / report"
+  MESSAGES ||--o| SENTIMENT : "AI evaluated"
+  MESSAGES ||--o{ USAGE : "one row per model call"
+  MESSAGES {
+    uuid id
+    text role
+    text content
+    text category
+    jsonb citations
+    jsonb jobs
+    jsonb meta "plan, steps, guardrails, ttfw, cost"
+  }
+  USAGE {
+    text stage
+    text model
+    int input_tokens
+    int output_tokens
+    int thinking_tokens
+    numeric cost_usd
+    int latency_ms
+  }
+  KB_CHUNKS {
+    text id
+    text section
+    text content
+    vector embedding
+  }
+  CACHE {
+    text key "sha256 hash"
+    jsonb value
+    timestamptz expires_at
+  }
+  EVENTS {
+    text type
+    jsonb payload
+    timestamptz processed_at
+  }
+```
+
+## 12. Stack and why
+
+| Choice | Why | Alternative considered |
+|---|---|---|
+| Next.js 16 (App Router), TypeScript, Vercel | One deployable, streaming route handlers, `after()` for background work | Separate FastAPI backend: more moving parts for a 5-day build |
+| Gemini 3.1 Flash Lite (planner, composer, resume, OCR) | Fastest and most available in our tests; structured JSON output | 3.5 Flash Lite is the stand-in |
+| Gemini 3.8 Flash (re-rank only) | Better judgement where it matters, hedged so it never blocks | Using it everywhere: slower and dearer |
+| Own agent loop (planner → tools → composer) | Full control of streaming, speculation, cancel and guardrails | Agent frameworks: less control over the speculative path |
+| Neon Postgres + pgvector, plain SQL | One database for chat, usage, KB index, cache and outbox | Redis for cache and limits: dropped, Postgres is enough at this scale |
+| Official MCP TypeScript SDK | Streamable HTTP with SSE fallback, allow-listed tools | |
+| Tailwind 4, Recharts | Fast, accessible UI; semantic colour tokens for dark mode | |
+
+## 13. Submitted architecture vs what is built
+
+Honest differences from the architecture form ([details](docs/10-delivery/built-vs-submitted.md)):
+
+| Submitted | Built | Why |
+|---|---|---|
+| Two services (web + worker) joined by Upstash QStash | One service; background work via `after()` plus an outbox sweep; QStash transport ready behind `EVENT_TRANSPORT` | Phase 2 was planned only once everything else was live. The code boundary exists. |
+| Upstash Redis for limits and caches | Postgres tables (`core.cache`, `core.login_attempts`) and SQL rate limits | Fewer services and secrets, same behaviour at this traffic |
+| Vercel AI SDK, Drizzle | Google GenAI SDK, plain SQL | Direct access to Gemini thinking budgets and abort; simpler queries |
+| Hybrid retrieval | Whole KB in context (hybrid still available, `KB_MODE=hybrid`) | The eval chose it: 23/24 vs 18/24 |
+| Regex fast path for greetings | Removed: the planner routes everything | Agent-driven, as the brief asks (ADR-016) |
+
+## 14. Run it
 
 ```bash
 npm install
-cp .env.example .env.local      # fill in the values
-npm run db:migrate              # creates the schemas and tables
-npm run kb:ingest               # chunks and embeds the KB (needed only for KB_MODE=hybrid)
-npm run dev
+cp .env.example .env.local          # fill in the values (see below)
+npm run db:migrate                  # schemas, tables, cache, login throttle
+npm run kb:ingest                   # KB chunks and embeddings (needed for KB_MODE=hybrid)
+npm run dev                         # http://localhost:3000
 ```
 
-## Known limits (honest)
+| Variable | Purpose |
+|---|---|
+| `GEMINI_API_KEY` | Gemini |
+| `ALUMNX_MCP_URL` | Your personal Alumnx Jobs MCP link (keep private) |
+| `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon Postgres |
+| `SESSION_SECRET` | Signs session cookies and the IP HMAC |
+| `DEMO_USERNAME`, `DEMO_PASSWORD_HASH` | Login (plain `DEMO_PASSWORD` is used only when no hash is set) |
+| `MODEL_*`, `KB_MODE`, `DAILY_BUDGET_USD`, `EVENT_TRANSPORT`, `JOBS_ENABLED` | Models, retrieval mode, budget, transport, kill switch |
+
+| Script | What it does |
+|---|---|
+| `npm test` · `npm run typecheck` · `npm run lint` | Unit tests, types, lint (also in CI) |
+| `npm run eval:kb` · `npm run eval:jobs` · `npm run eval:agent` | Model evals against the real agent |
+| `npm run check:agent` | The MCP guide's part 5 checks |
+| `npm run hash:password` | Prints the scrypt hash for `DEMO_PASSWORD_HASH` |
+
+```
+src/
+  app/            pages and API routes (chat, conversations, feedback, dashboard, login, me)
+  components/     ChatApp, MessageBubble, AgentTrace, JobCard, Dashboard, ThemeToggle
+  server/
+    agent/        run.ts (agent loop), prompts.ts, grounding.ts, guardrails.ts
+    jobs/         mcp.ts (allow-listed client), resume.ts, rank.ts, index.ts (find_jobs)
+    llm/          gemini.ts (streaming, retries, stand-in model, abort, cost)
+    worker/       background handlers (summary, sentiment fallback, outbox)
+    security.ts   scrypt, HMAC, origin check · cache.ts · limits.ts · dashboard.ts
+db/               SQL migrations
+evals/            routing and safety cases, results
+scripts/          migrate, ingest, evals, checks
+docs/             requirements, architecture, ADRs, security, cost, delivery
+```
+
+## 15. Known limits
 
 | Limit | Status |
 |---|---|
-| **Gemini free tier: 15 requests a minute per model**, shared by all users | **Open, and the biggest risk.** A KB message makes 2 calls, a job search 3 to 4, so the live app serves roughly 6 to 7 messages a minute in total. Past that, users see "very busy, try again in a minute". Fix: enable billing on the Gemini key (Tier 1, about $0.002 a message). Retries already jump to the stand-in model, which has its own quota. |
-| Scanned, image-only PDFs | **Fixed.** When a PDF has no text layer, Gemini reads the page images (`resume_ocr` stage, cost logged). A clear message appears only if that also fails. |
-| Jobs found only by keyword search show "Company not listed" | **Open: a portal limit.** The keyword tool doesn't return a company name. Resume searches usually do. |
-| Ranking weights are reasoned, not tuned on labelled data | **Open: a deliberate trade-off.** There is no labelled set of good matches. The weights are tested on fictional resumes (`npm run eval:jobs`), and Gemini writes the reasoning. |
-| Gemini capacity varies by day | **Mitigated.** Same-model retry for brief errors, a stand-in model for quota errors, a 7 s first-token timeout, and a hedged re-rank. Not every failure can be covered. |
-| Background work runs in the same service (phase 1) | **Open: designed, not deployed.** The outbox, handlers and sweep are in place. Moving them to a separate worker with QStash is configuration, not new code (ADR-011). |
-| Free-tier Gemini may use prompts to improve Google's products | **Open: privacy.** Resumes are stripped of contact details before any model call. Billing (paid tier) stops this use. |
+| **Gemini free tier: 15 requests a minute and 500 a day per model, shared by all users** | **Open, the biggest risk.** About 6 to 7 messages a minute, and roughly 200 messages a day, before the planner model runs out; after that the slower stand-in model answers (about 5 s per call) and some plans fall back to a KB-only answer. Fix: a billed key (about $0.002 a message), expected from Alumnx. |
+| Jobs found only by keyword search show "Company not listed" | Open: the portal's keyword tool returns no company name. Resume searches usually do. |
+| Ranking weights are reasoned, not tuned on labelled data | Open, deliberate: no labelled matches exist. Tested on fictional resumes (`npm run eval:jobs`); Gemini writes the reasoning. |
+| Follow-up suggestions can propose a question the KB cannot answer | Open: the planner does not see the KB. The grounding check then declines honestly. |
+| Background work runs in the same service | Open: phase 2 (separate worker with QStash) is designed, not deployed. |
+| Free-tier Gemini may use prompts to improve Google's products | Open: contact details are stripped first; a paid key stops this use. |
+| Scanned PDFs | **Fixed:** Gemini reads the page images. |

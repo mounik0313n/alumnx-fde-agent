@@ -21,8 +21,21 @@ const FALLBACK: Record<string, string> = {
 /** Per-minute quota exceeded (429): retrying the same model immediately is pointless. */
 const quotaHit = (e: unknown) => /429|RESOURCE_EXHAUSTED/.test(String((e as Error)?.message ?? e));
 
-/** Same model twice (Gemini 503s are often momentary), then its stand-in. */
-const attempts = (m: string) => [m, m, FALLBACK[m]].filter(Boolean) as string[];
+/**
+ * Quota cool-down: after a 429 a model is skipped for a while (60 s for a per-minute limit, 15 minutes for the
+ * free tier's daily limit), so each call goes straight to the stand-in instead of wasting a request and ~0.3 s.
+ */
+const cooldown = new Map<string, number>();
+function noteQuota(model: string, e: unknown) {
+  if (!quotaHit(e)) return;
+  const daily = /per.?day|requests_per_day|free_tier_requests/i.test(String((e as Error)?.message ?? e));
+  cooldown.set(model, Date.now() + (daily ? 15 * 60_000 : 60_000));
+}
+const cooling = (m: string) => (cooldown.get(m) ?? 0) > Date.now();
+
+/** Same model twice (Gemini 503s are often momentary), then its stand-in. A cooling model goes straight to the stand-in. */
+const attempts = (m: string) =>
+  (cooling(m) && FALLBACK[m] ? [FALLBACK[m]] : [m, m, FALLBACK[m]]).filter(Boolean) as string[];
 
 export type Stage =
   | "planner" | "composer" | "composer_retry" | "resume_profile" | "job_rerank"
@@ -105,7 +118,8 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
   for (const [i, model] of tryModels.entries()) {
     if (i === 1) { if (quotaHit(lastErr)) continue; await new Promise((r) => setTimeout(r, 700)); } // a quota error won't clear in 0.7 s: go to the stand-in model
     const t0 = Date.now();
-    const signal = AbortSignal.timeout(a.timeoutMs ?? 20_000);
+    // The stand-in is slower (about 5 s on the free tier): give it extra time rather than fail the step.
+    const signal = AbortSignal.timeout(model === a.model ? (a.timeoutMs ?? 20_000) : Math.max(a.timeoutMs ?? 20_000, 12_000));
     try {
       const r = await ai().models.generateContent({ model, contents: a.contents, config: config(a, model, signal) });
       const m = r.usageMetadata ?? {};
@@ -120,6 +134,7 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
       return { text, data, usage };
     } catch (e) {
       lastErr = e;
+      noteQuota(model, e);
       await logUsage({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0,
         latencyMs: Date.now() - t0, ok: false }, a.ctx ?? {});
       if (!retryable(e) && !(e instanceof SyntaxError)) break;
@@ -145,7 +160,7 @@ export function stream(a: GenArgs) {
       const ac = new AbortController();
       const total = setTimeout(() => ac.abort(new Error("timeout")), a.timeoutMs ?? 30_000);
       // An overloaded model can hang for a minute: if no first token within 7 s, move to the fallback.
-      const first = setTimeout(() => ac.abort(new Error("first token timeout")), 7_000);
+      const first = setTimeout(() => ac.abort(new Error("first token timeout")), model === a.model ? 7_000 : 12_000);
       const cancel = () => ac.abort(new Error("cancelled"));
       if (a.signal?.aborted) cancel();
       a.signal?.addEventListener("abort", cancel, { once: true });
@@ -168,6 +183,7 @@ export function stream(a: GenArgs) {
         return;
       } catch (e) {
         lastErr = e;
+        noteQuota(model, e);
         await logUsage({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0,
           latencyMs: Date.now() - t0, ok: false }, a.ctx ?? {});
         clearTimeout(total); clearTimeout(first);

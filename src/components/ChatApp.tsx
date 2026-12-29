@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatEvent, ChatMessage, ConversationSummary } from "@/server/types";
 import MessageBubble, { type UIMessage } from "./MessageBubble";
 import { fmtUsd, relTime } from "./format";
+import ThemeToggle from "./ThemeToggle";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const STARTERS = [
@@ -38,6 +39,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
   const [loadingConv, setLoadingConv] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [dragging, setDragging] = useState(false);
+  const [query, setQuery] = useState("");
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -166,13 +169,21 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
           case "delta": patch(aKey, (m) => ({ ...m, content: m.content + ev.text, status: undefined })); break;
           case "replace": patch(aKey, (m) => ({ ...m, content: ev.text })); break;
           case "jobs": patch(aKey, (m) => ({ ...m, jobs: ev.jobs })); break;
+          case "plan": patch(aKey, (m) => ({ ...m, meta: { ...m.meta, plan: ev.plan } })); break;
+          case "step": patch(aKey, (m) => {
+            const steps = [...(m.meta.steps ?? [])];
+            const i = steps.findLastIndex((x) => x.tool === ev.step.tool && x.state === "start");
+            if (ev.step.state !== "start" && i >= 0) steps[i] = ev.step; else steps.push(ev.step);
+            return { ...m, meta: { ...m.meta, steps } };
+          }); break;
           case "done":
             finished = true;
             patch(aKey, (m) => ({
               ...m, pending: false, status: undefined, category: ev.category, citations: ev.citations,
               // Citation markers are cut out mid-stream and can leave "word .": tidy the finished text.
               content: m.content.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1"),
-              meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded },
+              meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded,
+                groundingAction: ev.groundingAction, followUps: ev.followUps, guardrails: ev.guardrails },
             }));
             setTotalCost((c) => c + (ev.usage?.totalCostUsd ?? 0));
             break;
@@ -217,63 +228,125 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
     }
   }
 
+  async function reportMessage(m: UIMessage, reason: string) {
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id, rating: "unhappy", comment: `[report] ${reason}`.slice(0, 500) }),
+      });
+      if (!res.ok) return false;
+      patch(m.key, (x) => ({ ...x, feedback: "unhappy" }));
+      return true;
+    } catch { return false; }
+  }
+
+  async function deleteConversation(id: string) {
+    if (!window.confirm("Delete this chat permanently? Its messages and ratings cannot be recovered.")) return;
+    const res = await fetch(`/api/conversations/${id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok) { if (id === activeId) newChat(); loadConversations(); }
+  }
+
+  async function deleteMyData() {
+    if (!window.confirm("Delete ALL your chats, ratings and saved resume profile permanently? This cannot be undone.")) return;
+    const res = await fetch("/api/me", { method: "DELETE" }).catch(() => null);
+    if (res?.ok) { newChat(); setConversations([]); }
+  }
+
+  function stop() {
+    abortRef.current?.abort();
+    setSending(false);
+    setMessages((ms) => ms.map((m) => (m.pending ? { ...m, pending: false, status: undefined, error: m.content ? undefined : "Stopped." } : m)));
+  }
+
   async function logout() {
     await fetch("/api/logout", { method: "POST" }).catch(() => {});
     router.replace("/login");
   }
 
+  const shown = query.trim()
+    ? conversations.filter((c) => (c.title || "").toLowerCase().includes(query.trim().toLowerCase()))
+    : conversations;
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")?.key;
+
   const activeTitle = activeId ? conversations.find((c) => c.id === activeId)?.title ?? title : "New chat";
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-[#f0f2f5]">
+    <div className="relative flex h-dvh overflow-hidden bg-app"
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }}
+      onDragLeave={(e) => { if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false); }}
+      onDrop={(e) => { e.preventDefault(); setDragging(false); pickFile(e.dataTransfer.files?.[0]); }}>
+      {dragging && (
+        <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-wa-dark/70 backdrop-blur-sm">
+          <div className="rounded-2xl border-2 border-dashed border-white/80 px-8 py-6 text-center text-white">
+            <div className="text-3xl" aria-hidden>📄</div>
+            <p className="mt-1 font-semibold">Drop your resume here</p>
+            <p className="text-sm text-white/80">PDF or DOCX, up to 5 MB</p>
+          </div>
+        </div>
+      )}
       {/* Sidebar */}
       {sidebarOpen && (
         <button aria-label="Close chat list" className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => setSidebarOpen(false)} />
       )}
-      <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r border-gray-200 bg-white transition-transform md:static md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
-        <div className="flex items-center justify-between bg-wa-dark px-4 py-3 text-white">
+      <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r border-line bg-panel transition-transform md:static md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex items-center justify-between bg-head px-4 py-3 text-white">
           <div className="flex items-center gap-2">
             <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-wa-green font-bold text-wa-dark">A</span>
             <span className="font-semibold">Alumnx Assistant</span>
           </div>
+          <ThemeToggle />
         </div>
-        <div className="p-3">
+        <div className="space-y-2 p-3">
           <button type="button" onClick={newChat}
             className="w-full rounded-full bg-wa-teal px-4 py-2 text-sm font-semibold text-white hover:bg-wa-dark">
             + New chat
           </button>
+          <label htmlFor="chat-search" className="sr-only">Search chats</label>
+          <input id="chat-search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search chats"
+            className="w-full rounded-full border border-line bg-subtle px-3 py-1.5 text-sm outline-none focus:ring-2 focus:ring-wa-teal/40" />
         </div>
         <nav className="flex-1 overflow-y-auto" aria-label="Conversations">
-          {conversations.length === 0 && <p className="px-4 py-2 text-sm text-gray-500">No chats yet.</p>}
+          {shown.length === 0 && <p className="px-4 py-2 text-sm text-muted">{query ? "No chats match." : "No chats yet."}</p>}
           <ul>
-            {conversations.map((c) => (
-              <li key={c.id}>
+            {shown.map((c) => (
+              <li key={c.id} className="group relative">
                 <button type="button" onClick={() => openConversation(c.id)} aria-current={c.id === activeId ? "true" : undefined}
-                  className={`w-full border-b border-gray-100 px-4 py-2.5 text-left hover:bg-gray-50 ${c.id === activeId ? "bg-[#e7f3f1]" : ""}`}>
+                  className={`w-full border-b border-line px-4 py-2.5 pr-10 text-left hover:bg-subtle ${c.id === activeId ? "bg-accent-soft" : ""}`}>
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-gray-900">{c.title || "New chat"}</span>
-                    <span className="shrink-0 text-[11px] text-gray-500">{relTime(c.updatedAt, now)}</span>
+                    <span className="truncate text-sm font-medium text-ink">{c.title || "New chat"}</span>
+                    <span className="shrink-0 text-[11px] text-muted">{relTime(c.updatedAt, now)}</span>
                   </div>
-                  <div className="text-xs text-gray-500">{c.messages} messages · {fmtUsd(Number(c.costUsd) || 0)}</div>
+                  <div className="text-xs text-muted">{c.messages} messages · {fmtUsd(Number(c.costUsd) || 0)}</div>
+                </button>
+                <button type="button" onClick={() => deleteConversation(c.id)} aria-label={`Delete chat ${c.title || ""}`}
+                  title="Delete chat"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted opacity-0 transition hover:text-red-600 focus:opacity-100 group-hover:opacity-100">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" /></svg>
                 </button>
               </li>
             ))}
           </ul>
         </nav>
-        <div className="border-t border-gray-200 px-4 py-3 text-xs text-gray-600">
-          Signed in as <span className="font-medium text-gray-900">{username}</span>
+        <div className="space-y-1 border-t border-line px-4 py-3 text-xs text-muted">
+          <div>Signed in as <span className="font-medium text-ink">{username}</span></div>
+          <button type="button" onClick={deleteMyData} className="text-muted underline-offset-2 hover:text-red-600 hover:underline">
+            Delete my data
+          </button>
         </div>
       </aside>
 
       {/* Main */}
       <main className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-2 bg-wa-dark px-3 py-2.5 text-white">
+        <header className="flex items-center gap-2 bg-head px-3 py-2.5 text-white shadow-sm">
           <button type="button" className="rounded p-1.5 hover:bg-white/10 md:hidden" aria-label="Open chat list" onClick={() => setSidebarOpen(true)}>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
           </button>
           <div className="min-w-0 flex-1">
             <h1 className="truncate font-semibold">{activeTitle}</h1>
-            <p className="text-xs text-white/80">Conversation cost {fmtUsd(totalCost)}</p>
+            <p className="text-xs text-white/80">
+              {sending ? <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-wa-green" /> agent working…</span>
+                : <>Conversation cost {fmtUsd(totalCost)}</>}
+            </p>
           </div>
           {isAdmin && (
             <Link href="/dashboard" className="rounded-full px-3 py-1 text-sm hover:bg-white/10">Dashboard</Link>
@@ -283,47 +356,52 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
 
         <div className="chat-bg flex-1 overflow-y-auto">
           <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-4">
-            {loadingConv && <p className="text-center text-sm text-gray-600">Loading chat…</p>}
+            {loadingConv && <div className="space-y-3" aria-label="Loading chat"><div className="shimmer h-10 w-2/3 rounded-2xl" /><div className="shimmer ml-auto h-8 w-1/2 rounded-2xl" /><div className="shimmer h-16 w-3/4 rounded-2xl" /></div>}
             {!loadingConv && messages.length === 0 && (
-              <div className="mx-auto mt-6 max-w-md rounded-2xl bg-white/90 p-5 text-center shadow-sm">
-                <h2 className="text-lg font-semibold text-gray-900">Hi {username}, how can I help?</h2>
-                <p className="mt-1 text-sm text-gray-600">
+              <div className="rise mx-auto mt-6 max-w-md rounded-2xl bg-panel/90 p-5 text-center shadow-sm ring-1 ring-line">
+                <div aria-hidden className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-gradient-to-br from-wa-green to-wa-teal text-xl font-bold text-white shadow">A</div>
+                <h2 className="text-lg font-semibold text-ink">Hi {username}, how can I help?</h2>
+                <p className="mt-1 text-sm text-muted">
                   Ask about Alumnx AI Labs programs, fees, cohorts and admissions, or upload your resume to find matching jobs.
                 </p>
                 <div className="mt-4 flex flex-col gap-2">
                   {STARTERS.map((s) => (
                     <button key={s} type="button" onClick={() => send(s)} disabled={sending}
-                      className="rounded-full bg-[#e7f3f1] px-4 py-2 text-sm text-wa-dark hover:bg-[#d4ebe7]">{s}</button>
+                      className="rounded-full bg-accent-soft px-4 py-2 text-sm text-wa-dark hover:bg-accent-soft-2 dark:text-emerald-200">{s}</button>
                   ))}
                   <button type="button" onClick={() => { setInput(RESUME_PROMPT); fileRef.current?.click(); }}
-                    className="rounded-full bg-[#e7f3f1] px-4 py-2 text-sm text-wa-dark hover:bg-[#d4ebe7]">
+                    className="rounded-full bg-accent-soft px-4 py-2 text-sm text-wa-dark hover:bg-accent-soft-2 dark:text-emerald-200">
                     📎 Upload my resume and find jobs
                   </button>
                 </div>
+                <p className="mt-4 text-[11px] text-muted">Tip: drag a resume anywhere onto this window. Answers come only from the Alumnx Knowledge Base.</p>
               </div>
             )}
-            {messages.map((m) => <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} />)}
+            {messages.map((m) => (
+              <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} onReport={reportMessage} onAsk={(q) => send(q)}
+                showFollowUps={m.key === lastAssistant && !sending} />
+            ))}
             <div ref={bottomRef} />
           </div>
         </div>
 
         {/* Composer */}
-        <form className="border-t border-gray-200 bg-[#f0f2f5] px-2 py-2 sm:px-4"
+        <form className="border-t border-line bg-app px-2 py-2 sm:px-4"
           onSubmit={(e) => { e.preventDefault(); send(); }}>
           <div className="mx-auto max-w-3xl">
             {(file || fileError) && (
               <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
                 {file && (
-                  <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-white px-3 py-1 text-sm shadow-sm ring-1 ring-gray-200">
+                  <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-panel px-3 py-1 text-sm shadow-sm ring-1 ring-line">
                     <span aria-hidden>📎</span>
                     <span className="truncate">{file.name}</span>
-                    <span className="text-xs text-gray-500">({Math.ceil(file.size / 1024)} KB)</span>
+                    <span className="text-xs text-muted">({Math.ceil(file.size / 1024)} KB)</span>
                     <button type="button" onClick={clearFile} aria-label="Remove attachment"
-                      className="ml-1 rounded-full px-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900">✕</button>
+                      className="ml-1 rounded-full px-1 text-muted hover:bg-subtle hover:text-ink">✕</button>
                   </span>
                 )}
                 {file && (
-                  <label className="inline-flex items-center gap-1.5 text-sm text-gray-700">
+                  <label className="inline-flex items-center gap-1.5 text-sm text-ink-2">
                     <input type="checkbox" checked={saveProfile} onChange={(e) => setSaveProfile(e.target.checked)}
                       className="h-4 w-4 accent-[#128c7e]" />
                     Save my skills profile for follow-ups
@@ -338,7 +416,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
                 onChange={(e) => pickFile(e.target.files?.[0])} />
               <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach resume (PDF or DOCX, up to 5 MB)"
                 title="Attach resume (PDF or DOCX, up to 5 MB)"
-                className="mb-0.5 rounded-full p-2.5 text-gray-600 hover:bg-gray-200">
+                className="mb-0.5 rounded-full p-2.5 text-muted hover:bg-subtle">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
                 </svg>
@@ -346,16 +424,24 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               <label htmlFor="composer" className="sr-only">Message</label>
               <textarea id="composer" ref={textRef} value={input} rows={1} maxLength={4000}
                 onChange={(e) => setInput(e.target.value)}
+                onPaste={(e) => { const f = e.clipboardData.files?.[0]; if (f) { e.preventDefault(); pickFile(f); } }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
                 }}
                 placeholder="Type a message"
-                className="max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[15px] shadow-sm outline-none focus:ring-2 focus:ring-wa-teal/40"
+                className="max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl border-0 bg-panel text-ink placeholder:text-muted px-4 py-2.5 text-[15px] shadow-sm outline-none focus:ring-2 focus:ring-wa-teal/40"
                 style={{ fieldSizing: "content" } as React.CSSProperties} />
-              <button type="submit" disabled={sending || (!input.trim() && !file)} aria-label="Send"
+              {sending ? (
+                <button type="button" onClick={stop} aria-label="Stop generating" title="Stop"
+                  className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-red-600 text-white hover:bg-red-700">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden><rect x="6" y="6" width="12" height="12" rx="2" /></svg>
+                </button>
+              ) : (
+              <button type="submit" disabled={!input.trim() && !file} aria-label="Send"
                 className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-wa-teal text-white hover:bg-wa-dark disabled:opacity-50">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
               </button>
+              )}
             </div>
           </div>
         </form>

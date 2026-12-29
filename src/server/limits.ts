@@ -15,4 +15,10 @@ export async function checkLimits(userId: string) {
   if (r.recent >= PER_MINUTE) throw new UserFacingError("You're sending messages quickly. Please wait a minute and try again.");
   const budget = Number(process.env.DAILY_BUDGET_USD ?? 0.25);
   if (r.spent >= budget) throw new UserFacingError("Today's usage limit for this account is reached. It resets at midnight IST.");
+  // Global cap: guest accounts are free to create, so the whole app also has a daily ceiling.
+  const [g] = (await sql`select coalesce(sum(cost_usd), 0)::float as spent from core.usage
+    where created_at > date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'`) as { spent: number }[];
+  if (g.spent >= Number(process.env.GLOBAL_DAILY_BUDGET_USD ?? 3)) {
+    throw new UserFacingError("The assistant has reached today's overall usage limit. It resets at midnight IST.");
+  }
 }

@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import { randomBytes } from "node:crypto";
 import { sameText, verifyPassword } from "./security";
 import { sql } from "./db";
 import type { Session } from "./types";
@@ -38,6 +39,27 @@ export async function verifyLogin(username: string, password: string): Promise<S
     on conflict (username) do update set last_login_at = now() returning id, username, role`)[0] as
     { id: string; username: string; role: "user" | "admin" };
   return { userId: r.id, username: r.username, role: r.role };
+}
+
+/**
+ * One-click sample logins (no password), for the hackathon demo.
+ * - candidate: a fresh private guest account per click, so visitors never see each other's chats.
+ * - admin: the shared demo admin account. Turn it off with DEMO_ADMIN_BUTTON=false.
+ * Spend stays bounded by the per-account and global daily budgets in limits.ts.
+ */
+export async function demoSession(role: "candidate" | "admin"): Promise<Session | null> {
+  if (role === "admin") {
+    if (process.env.DEMO_ADMIN_BUTTON === "false") return null;
+    const name = process.env.DEMO_USERNAME || "demo";
+    const r = (await sql`insert into core.users (username, role, last_login_at) values (${name}, 'admin', now())
+      on conflict (username) do update set last_login_at = now() returning id, username, role, disabled`)[0] as
+      { id: string; username: string; role: Session["role"]; disabled: boolean };
+    return r.disabled || r.role !== "admin" ? null : { userId: r.id, username: r.username, role: "admin" };
+  }
+  const name = `candidate-${randomBytes(4).toString("hex")}`;
+  const r = (await sql`insert into core.users (username, role, last_login_at) values (${name}, 'user', now())
+    returning id, username, role`)[0] as { id: string; username: string; role: Session["role"] };
+  return { userId: r.id, username: r.username, role: "user" };
 }
 
 export async function startSession(s: Session) {

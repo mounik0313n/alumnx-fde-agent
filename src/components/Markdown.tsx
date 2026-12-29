@@ -17,7 +17,7 @@ function safeHref(url: string): string | null {
 function link(href: string, label: ReactNode, key: number) {
   return (
     <a key={key} href={href} target="_blank" rel="noopener noreferrer"
-      className="break-words font-medium text-[#027eb5] underline underline-offset-2 hover:text-wa-dark">
+      className="break-words font-medium text-accent-ink underline decoration-accent/40 underline-offset-2 hover:decoration-accent">
       {label}
     </a>
   );

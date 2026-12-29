@@ -9,6 +9,15 @@ describe("guardrails", () => {
     expect(claimsJobsWithoutData("I found 6 jobs for your search.", 6)).toBe(false);
     expect(claimsJobsWithoutData("The program fee is Rs 20,060 and placement support is included.", 0)).toBe(false);
     expect(claimsJobsWithoutData("After the program, graduates work as AI engineers.", 0)).toBe(false);
+    // Offers are not claims (these were wrongly blocked before).
+    expect(claimsJobsWithoutData("Hi! Ask me about programs, or upload your resume and I'll find matching jobs.", 0)).toBe(false);
+    expect(claimsJobsWithoutData("I can't help with that. I can answer questions about Alumnx programs or find matching jobs for you.", 0)).toBe(false);
+    expect(claimsJobsWithoutData("Glad it helped! Want me to search for jobs that match your skills?", 0)).toBe(false);
+    // More claims.
+    expect(claimsJobsWithoutData("I've found some openings that suit you.", 0)).toBe(true);
+    expect(claimsJobsWithoutData("Top 5 roles for you:", 0)).toBe(true);
+    expect(claimsJobsWithoutData("Options:\n- Backend Engineer at TechCorp\n- ML Engineer at DataCo", 0)).toBe(true);
+    expect(claimsJobsWithoutData("Alumni outcomes:\n- ML Engineer at Microsoft", 0, true)).toBe(false); // KB-cited alumni story
   });
   it("strips invisible and control characters", () => {
     expect(sanitiseInput("fees\u200B?\u202E\u0007 ")).toBe("fees?");

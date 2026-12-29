@@ -58,6 +58,8 @@ export async function handleEvent(id: number) {
   try {
     if (ev.type === "message.created") {
       const [u] = (await sql`select user_id from core.conversations where id = ${ev.payload.conversationId}`) as { user_id: string }[];
+      // The chat was deleted after the event was queued: nothing to score. Close the event instead of retrying it.
+      if (!u) { await sql`update raw.events set processed_at = now(), last_error = 'skipped: conversation deleted' where id = ${id}`; return; }
       await Promise.all([sentiment(ev.payload, u.user_id), summary(ev.payload, u.user_id)]);
     }
     await sql`update raw.events set processed_at = now(), last_error = null where id = ${id}`;

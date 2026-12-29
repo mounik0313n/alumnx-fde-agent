@@ -323,7 +323,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   }
 
   // Output guardrail: no jobs may be presented unless a job tool returned them in this run.
-  if (claimsJobsWithoutData(display, jobs.length)) {
+  if (claimsJobsWithoutData(display, jobs.length, cited.size > 0)) {
     display = NO_JOBS_RAN; cited.clear(); guardrails.push("unbacked_jobs_blocked");
     yield { type: "replace", text: display };
   }

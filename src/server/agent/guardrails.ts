@@ -29,12 +29,22 @@ export function leaksInstructions(text: string): boolean {
  * Jobs claimed without a job tool behind them (seen in an eval when the planner timed out and the KB-only draft
  * invented "Backend Engineer at TechCorp"). If no job results exist in this run, an answer that presents jobs is replaced.
  */
+// A claim of results, not an offer. "Upload your resume and I'll find matching jobs" is an offer and must pass;
+// "I found 3 jobs", "Here are the openings", "Top 5 roles", "4 matching jobs", "Backend Engineer at TechCorp" are claims.
+const JOB = String.raw`(?:jobs?|openings?|roles?|positions?|vacanc(?:y|ies)|matches)`;
 const JOB_CLAIM = [
-  /\b(?:i\s+found|here\s+(?:are|is)|found|matching|top)\b[^.\n]{0,60}\b(?:jobs?|openings?|positions?|vacanc(?:y|ies))\b/i,
+  new RegExp(String.raw`\bi(?:'ve|\s+have)?\s+found\b[^.\n]{0,60}\b${JOB}\b`, "i"),
+  new RegExp(String.raw`\bhere\s+(?:are|is)\b[^.\n]{0,50}\b${JOB}\b`, "i"),
+  new RegExp(String.raw`\btop\s+\d+\b[^.\n]{0,30}\b${JOB}\b`, "i"),
+  new RegExp(String.raw`\b\d+\s+(?:matching|relevant|open|suitable)\s+${JOB}\b`, "i"),
   /\bstrongest\s+(?:fit|match)\b/i,
 ];
-export function claimsJobsWithoutData(answer: string, jobCount: number): boolean {
-  return jobCount === 0 && JOB_CLAIM.some((p) => p.test(answer));
+// A list item naming a role at a company ("- Backend Engineer at TechCorp"). Only counted when the answer cites no KB
+// text, because the KB itself has alumni stories like "- ML Engineer at Microsoft".
+const ROLE_AT_COMPANY = /^\s*(?:[-*•]|\d+[.)])\s+[^\n]{2,60}?\s(?:at|@)\s+[A-Z][\w&.-]+/m;
+export function claimsJobsWithoutData(answer: string, jobCount: number, kbCited = false): boolean {
+  if (jobCount > 0) return false;
+  return JOB_CLAIM.some((p) => p.test(answer)) || (!kbCited && ROLE_AT_COMPANY.test(answer));
 }
 export const NO_JOBS_RAN =
   "I couldn't search the Alumnx job portal for this message. Please ask again, for example \"find Python backend jobs in Bengaluru\", or attach your resume.";

@@ -2,7 +2,7 @@
 
 **An agentic, WhatsApp-style assistant for Alumnx AI Labs.** It answers questions only from the Alumnx Knowledge Base, turns a resume into ranked jobs from the live Alumnx Jobs MCP server, and shows its own cost, quality and safety on an admin dashboard. Built for the Alumnx AI FDE Talent Hunt.
 
-**Live:** https://alumnx-fde-agent.vercel.app · **Test logins:** an admin and a learner, given in the submission form · **Stack:** Next.js 16 · Gemini · Neon Postgres · MCP · Vercel
+**Live:** https://alumnx-fde-agent.vercel.app · **Sign in:** one click, **Candidate** or **Admin**, no password · **Stack:** Next.js 16 · Gemini · Neon Postgres · MCP · Vercel
 
 | | |
 |---|---|
@@ -10,7 +10,8 @@
 | 📚 **Grounded answers** | Answers cite KB sections. Code checks every number, date, fee and email against the cited text, retries once, then declines rather than guess. |
 | 💼 **Resume → jobs** | PDF or Word, scanned PDFs included. Contact details are removed before any model sees it. Live MCP search, our own ranking, a "why it fits" line and skill gaps per job. |
 | 🔍 **Visible reasoning** | Every answer has a "How I answered" panel: the plan, each tool run with timing, the fact check, guardrails that fired, and tokens and cost per stage. |
-| 📊 **Dashboard** | Question types, human ratings vs AI sentiment (kept separate, with agreement rate), cost by stage, model and day, agent routes, guardrails fired, reports, and per-conversation drill-down. |
+| 📊 **Dashboard** (admin) | Six tabs, no endless scroll: **Overview**, **Behaviour** (drop-off, conversation depth, returning users, first intent, topic flow, resume-to-jobs funnel, follow-up use, mood over time), **Quality** (human ratings and AI sentiment kept separate, agreement, knowledge gaps, reports), **Agent** (routes, guardrails, latency per stage, fallbacks), **Usage & quota** (Gemini quota per model today and this minute, budget vs cap, cost by stage and model) and **Conversations** (searchable, filterable, paged, with drill-down). |
+| 🎨 **Design** | Alumnx logo with light and dark variants, a warm sand and glass theme with one orange accent, Urbanist type, responsive from phone to desktop, light and dark mode. |
 | 🛡️ **Guardrails and security** | Guardrails at input, plan, tool and output; scrypt-hashed login; CSRF origin check; CSP and HSTS; hashed caches; rate limits and daily budgets; "delete my data". |
 
 ---
@@ -46,7 +47,8 @@
 | Dashboard: question types | `src/server/dashboard.ts` | ✅ Planner categories, 11 types |
 | Dashboard: sentiment, human provided vs AI evaluated, separate | same | ✅ Two panels plus their agreement rate |
 | Feedback: Happy / Neutral / Not happy | `MessageBubble.tsx`, `/api/feedback` | ✅ Plus a Report button with a reason |
-| Per-conversation analytics | `/dashboard/c/[id]` | ✅ Messages, cost, ratings, sentiment, per-stage usage |
+| Per-conversation analytics | `/dashboard/c/[id]`, and live in the admin's chat | ✅ Messages, cost, ratings, sentiment, per-stage usage |
+| User behaviour analysis | Dashboard → Behaviour | ✅ Drop-off, depth, returning users, first intent, topic transitions, resume funnel, follow-up use, sentiment trend |
 | Our own agent connects to Alumnx Jobs (MCP guide, part 5) | `scripts/check-agent.mts` | ✅ Keyword and resume searches return jobs with portal links |
 
 ## 2. Architecture
@@ -192,8 +194,9 @@ Each guardrail that fires is recorded on the message, shown in the answer's trac
 | Headers | Content-Security-Policy (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS with preload, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy, COOP; `X-Powered-By` removed; API responses `no-store`. |
 | Uploads | PDF/DOCX by magic bytes, 5 MB cap, parsed in memory, never stored. Contact details stripped before any model call. |
 | Caches | Keys are SHA-256 hashes (`profile:v1:<sha256(resume text)>`, `mcp:v1:<tool>:<sha256(args)>`), so no raw resume text is ever a key. |
-| Accounts and roles | Accounts live in `core.users` with an scrypt hash, a role (`user` = learner, `admin`) and a disable switch (`npm run user:add -- <name> <user\|admin>`). Unknown usernames cost the same scrypt time as wrong passwords (no enumeration by timing). Role and status are re-read from the database on every request, so disabling a user or changing a role applies at once. |
-| What a learner sees | The answer, sources, jobs, "AI-generated · fact-checked", feedback and follow-ups. Plan, tools, model names, tokens, cost and guardrail details are **stripped on the server** for learners (`src/server/visibility.ts`), so they never reach the browser, not even in DevTools. Admins can turn on a "Show agent details" switch (off by default) for the full trace; tokens and cost otherwise live on the dashboard. Checked by `scripts/check-roles.mts`. |
+| Sample sign-in (demo) | Two buttons, no password (`/api/login/demo`). **Candidate** creates a fresh private guest account per click, so visitors never see each other's chats (checked by `scripts/check-roles.mts`). **Admin** signs into the shared demo admin; switch it off with `DEMO_ADMIN_BUTTON=false`. Same-origin only, throttled to 30 sign-ins an hour per hashed IP, and bounded by a per-account daily budget plus a **global daily budget** (`GLOBAL_DAILY_BUDGET_USD`, default $3). **Trade-off:** anyone with the link can open the admin view (read-only analytics of test traffic); that is deliberate for judging and would be replaced by real sign-in in production. |
+| Accounts and roles | Accounts live in `core.users` with a role (`user` = candidate, `admin`), an optional scrypt hash and a disable switch (`npm run user:add -- <name> <user\|admin>`). The password route still exists for scripts and real accounts. Unknown usernames cost the same scrypt time as wrong passwords. Role and status are re-read from the database on every request, so disabling a user or changing a role applies at once. |
+| What a candidate sees | The answer, sources, jobs, a fact-check shield, feedback and follow-ups. No dashboard. Plan, tools, model names, tokens, cost and guardrail details are **stripped on the server** for candidates (`src/server/visibility.ts`), so they never reach the browser, not even in DevTools. Admins get token analytics for every chat (cost in the header, the "How I answered" trace under each answer), on by default with a switch to preview the candidate view. Checked by `scripts/check-roles.mts`. |
 | Access | Users read, rate and delete only their own conversations (scoped in SQL). The dashboard is admin-only (page and API). |
 | Privacy | A notice at upload says the resume is read in memory, not stored, and contact details are removed; the login page says answers are AI-generated and asks users not to share passwords or ID numbers. "Delete a chat" and "Delete my data" remove messages, ratings, sentiment and the saved profile. Cost rows stay, unlinked, so spend totals stay true. Answers are labelled AI-generated. |
 | Supply chain | `npm audit` (high and critical) runs in CI. |
@@ -361,6 +364,8 @@ docs/             requirements, architecture, ADRs, security, cost, delivery
 | Jobs found only by keyword search show "Company not listed" | Open: the portal's keyword tool returns no company name. Resume searches usually do. |
 | Ranking weights are reasoned, not tuned on labelled data | Open, deliberate: no labelled matches exist. Tested on fictional resumes (`npm run eval:jobs`); Gemini writes the reasoning. |
 | Follow-up suggestions can propose a question the KB cannot answer | Open: the planner does not see the KB. The grounding check then declines honestly. |
+| Admin sample button is open to anyone with the link | Deliberate for judging; see Security. Set `DEMO_ADMIN_BUTTON=false` to remove it. |
+| Logo source is 191×82 px | Shown at ≤32 px tall so it stays sharp; an SVG from Alumnx would allow larger use. |
 | Background work runs in the same service | Open: phase 2 (separate worker with QStash) is designed, not deployed. |
 | Free-tier Gemini may use prompts to improve Google's products | Open: contact details are stripped first; a paid key stops this use. |
 | Scanned PDFs | **Fixed:** Gemini reads the page images. |

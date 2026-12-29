@@ -35,16 +35,16 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
   if (m.role === "user") {
     return (
       <div className="rise flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-tr-sm bg-wa-bubble px-3 py-2 shadow-sm sm:max-w-[70%]">
+        <div className="max-w-[85%] rounded-[1.35rem] rounded-br-md bg-ink px-4 py-2.5 text-app shadow-[0_10px_30px_-16px_rgba(0,0,0,.5)] sm:max-w-[70%]">
           {m.meta?.attachment && (
-            <div className="mb-1 flex items-center gap-1 rounded-md bg-black/5 px-2 py-1 text-xs text-ink-2 dark:bg-white/10">
+            <div className="mb-1.5 flex items-center gap-1.5 rounded-full bg-app/10 px-2.5 py-1 text-xs text-app/80">
               <span aria-hidden>📎</span> <span className="truncate">{m.meta.attachment}</span>
             </div>
           )}
           <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>
-          <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-muted">
+          <p className="mt-0.5 flex items-center justify-end gap-1 text-[11px] text-app/55">
             {time(m.createdAt)}
-            {!m.id.startsWith("tmp-") && <span className="text-sky-500" aria-label="delivered">✓✓</span>}
+            {!m.id.startsWith("tmp-") && <span className="text-accent" aria-label="delivered">✓✓</span>}
           </p>
         </div>
       </div>
@@ -66,7 +66,7 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
   return (
     <div className="rise flex justify-start">
       <div className="group w-full max-w-[94%] space-y-1.5 sm:max-w-[78%]">
-        <div className="relative rounded-2xl rounded-tl-sm bg-panel px-3 pb-1.5 pt-2 shadow-sm">
+        <div className="relative rounded-[1.35rem] rounded-bl-md bg-panel/90 px-4 pb-2 pt-2.5 shadow-[0_10px_30px_-18px_rgba(60,40,20,.35)] ring-1 ring-line/60 backdrop-blur">
           {m.content ? <Markdown text={m.content} /> : null}
           {m.pending && (
             <div className="py-1 text-sm text-muted" aria-live="polite">
@@ -162,7 +162,7 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
           <div className="flex flex-wrap gap-1.5 px-1 pt-0.5" aria-label="Suggested questions">
             {followUps.map((q) => (
               <button key={q} type="button" onClick={() => onAsk(q)}
-                className="rise rounded-full border border-wa-teal/30 bg-panel/90 px-3 py-1 text-xs text-wa-teal hover:bg-accent-soft dark:text-emerald-300">
+                className="rise rounded-full bg-panel/70 px-3.5 py-1.5 text-[13px] text-ink-2 ring-1 ring-line transition hover:bg-ink hover:text-app hover:ring-ink">
                 {q}
               </button>
             ))}

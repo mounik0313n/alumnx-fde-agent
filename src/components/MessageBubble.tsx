@@ -19,12 +19,13 @@ function time(iso: string) {
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
-export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFollowUps }: {
+export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFollowUps, showDetails }: {
   m: UIMessage;
   onFeedback: (m: UIMessage, r: Rating) => void;
   onReport: (m: UIMessage, reason: string) => Promise<boolean>;
   onAsk: (text: string) => void;
   showFollowUps: boolean;
+  showDetails: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -73,7 +74,7 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
                 </span>
                 <span>{m.status || "Typing…"}</span>
               </div>
-              <LiveSteps plan={meta.plan} steps={meta.steps} />
+              {showDetails && <LiveSteps plan={meta.plan} steps={meta.steps} />}
               {!m.content && <div className="shimmer mt-2 h-3 w-3/4 rounded" />}
             </div>
           )}
@@ -102,21 +103,23 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
           </div>
         )}
 
-        {!m.pending && (m.citations?.length || meta.usage || canRate) ? (
+        {!m.pending && (m.citations?.length || (showDetails && meta.usage) || canRate) ? (
           <div className="space-y-1.5 px-1">
             {m.citations && m.citations.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">
                 <span className="text-xs text-muted">Sources:</span>
                 {[...new Map(m.citations.map((c) => [c.section, c])).values()].map((c) => (
-                  <span key={c.id} title={`KB chunk ${c.id}`} className="rounded-full bg-panel/80 px-2 py-0.5 text-xs text-ink-2 ring-1 ring-line">
+                  <span key={c.id} title={showDetails ? `KB chunk ${c.id}` : undefined} className="rounded-full bg-panel/80 px-2 py-0.5 text-xs text-ink-2 ring-1 ring-line">
                     📚 {c.section}
                   </span>
                 ))}
               </div>
             )}
 
-            <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs}
-              groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
+            {showDetails && (
+              <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs}
+                groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
+            )}
 
             {canRate && (
               <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Your feedback">

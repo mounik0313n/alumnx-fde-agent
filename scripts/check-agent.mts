@@ -12,7 +12,7 @@ async function ask(message: string, file?: string) {
   for await (const e of runChat({ session, message, file: f, saveProfile: false }, o)) {
     if (e.type === "delta") text += e.text; if (e.type === "replace") text = e.text;
     if (e.type === "jobs") jobs = e.jobs; if (e.type === "error") err = e.message;
-    if (e.type === "done") { ttfw = e.ttfwMs; steps = e.usage.stages.map((s) => s.stage).join(","); }
+    if (e.type === "done") { ttfw = e.ttfwMs; steps = e.usage?.stages.map((s) => s.stage).join(",") ?? ""; }
   }
   const linked = jobs.filter((j) => /^https:\/\/(www\.)?alumnx\.com\//.test(j.url)).length;
   console.log(`\n> ${message}${file ? ` [${file.split("/").pop()}]` : ""}\n  ${ttfw} ms | ${steps}${err ? " | ERR " + err : ""} | ${jobs.length} jobs, ${linked} with an alumnx.com link`);

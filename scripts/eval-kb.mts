@@ -61,7 +61,7 @@ async function runMode(mode: "hybrid" | "whole") {
       for await (const e of runChat({ session, message: item.q, saveProfile: false }, outcome)) {
         if (e.type === "delta") text += e.text;
         if (e.type === "replace") text = e.text;
-        if (e.type === "done") { ttfw = e.ttfwMs; cost = e.usage.totalCostUsd; }
+        if (e.type === "done") { ttfw = e.ttfwMs; cost = e.usage?.totalCostUsd ?? 0; }
       }
       const [m] = (await sql`select meta->>'groundingAction' as a from core.messages where id = ${outcome.value!.assistantMessageId}`) as { a: string }[];
       action = m?.a ?? "";

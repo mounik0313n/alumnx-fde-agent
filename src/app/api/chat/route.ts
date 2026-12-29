@@ -1,3 +1,4 @@
+import { eventFor } from "@/server/visibility";
 import { sameOrigin } from "@/server/security";
 import { after } from "next/server";
 import { getSession } from "@/server/auth";
@@ -28,7 +29,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (e: ChatEvent) => controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
       try {
-        for await (const e of runChat(input, outcome)) send(e);
+        for await (const e of runChat(input, outcome)) { const out = eventFor(session, e); if (out) send(out); }
       } catch (e) {
         console.error("chat failed", e);
         const busy = /429|RESOURCE_EXHAUSTED|quota/i.test(String((e as Error)?.message ?? e));

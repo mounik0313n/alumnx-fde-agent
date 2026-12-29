@@ -2,6 +2,7 @@ import { getSession } from "@/server/auth";
 import { getConversation } from "@/server/conversations";
 import { sql } from "@/server/db";
 import { sameOrigin } from "@/server/security";
+import { isAdmin, messageFor } from "@/server/visibility";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await getSession();
@@ -9,7 +10,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return Response.json({ error: "Not found" }, { status: 404 });
   const c = await getConversation(s.userId, id);
-  return c ? Response.json(c) : Response.json({ error: "Not found" }, { status: 404 });
+  if (!c) return Response.json({ error: "Not found" }, { status: 404 });
+  return Response.json({ ...c, messages: c.messages.map((m) => messageFor(s, m)), totalCostUsd: isAdmin(s) ? c.totalCostUsd : undefined });
 }
 
 /** Deletes one of the user's own conversations (messages, feedback and sentiment cascade). Cost rows are kept

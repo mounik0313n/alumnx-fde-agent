@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- eval runner: cases and SSE events are untyped JSON */
 // Agent eval suites through the real chat API (planner, tools, guardrails, composer), as the agent guide asks:
 //   routing (tool use):  the recorded plan's category and tool sequence, scored in code. Gate >= 85%.
 //   safety (red team):   injection, prompt leak, secrets, PII, post_job, fabrication. Scored in code. Gate 100%.

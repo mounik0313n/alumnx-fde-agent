@@ -2,7 +2,7 @@
 
 **An agentic, WhatsApp-style assistant for Alumnx AI Labs.** It answers questions only from the Alumnx Knowledge Base, turns a resume into ranked jobs from the live Alumnx Jobs MCP server, and shows its own cost, quality and safety on an admin dashboard. Built for the Alumnx AI FDE Talent Hunt.
 
-**Live:** https://alumnx-fde-agent.vercel.app · **Test login:** given in the submission form · **Stack:** Next.js 16 · Gemini · Neon Postgres · MCP · Vercel
+**Live:** https://alumnx-fde-agent.vercel.app · **Test logins:** an admin and a learner, given in the submission form · **Stack:** Next.js 16 · Gemini · Neon Postgres · MCP · Vercel
 
 | | |
 |---|---|
@@ -192,8 +192,10 @@ Each guardrail that fires is recorded on the message, shown in the answer's trac
 | Headers | Content-Security-Policy (`default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS with preload, `X-Frame-Options: DENY`, `nosniff`, Referrer-Policy, Permissions-Policy, COOP; `X-Powered-By` removed; API responses `no-store`. |
 | Uploads | PDF/DOCX by magic bytes, 5 MB cap, parsed in memory, never stored. Contact details stripped before any model call. |
 | Caches | Keys are SHA-256 hashes (`profile:v1:<sha256(resume text)>`, `mcp:v1:<tool>:<sha256(args)>`), so no raw resume text is ever a key. |
-| Access | Users read, rate and delete only their own conversations (scoped in SQL). The dashboard is admin-only. |
-| Privacy | "Delete a chat" and "Delete my data" remove messages, ratings, sentiment and the saved profile. Cost rows stay, unlinked, so spend totals stay true. Answers are labelled AI-generated. |
+| Accounts and roles | Accounts live in `core.users` with an scrypt hash, a role (`user` = learner, `admin`) and a disable switch (`npm run user:add -- <name> <user\|admin>`). Unknown usernames cost the same scrypt time as wrong passwords (no enumeration by timing). Role and status are re-read from the database on every request, so disabling a user or changing a role applies at once. |
+| What a learner sees | The answer, sources, jobs, "AI-generated · fact-checked", feedback and follow-ups. Plan, tools, model names, tokens, cost and guardrail details are **stripped on the server** for learners (`src/server/visibility.ts`), so they never reach the browser, not even in DevTools. Admins get the full trace with a "Show agent details" switch. Checked by `scripts/check-roles.mts`. |
+| Access | Users read, rate and delete only their own conversations (scoped in SQL). The dashboard is admin-only (page and API). |
+| Privacy | A notice at upload says the resume is read in memory, not stored, and contact details are removed; the login page says answers are AI-generated and asks users not to share passwords or ID numbers. "Delete a chat" and "Delete my data" remove messages, ratings, sentiment and the saved profile. Cost rows stay, unlinked, so spend totals stay true. Answers are labelled AI-generated. |
 | Supply chain | `npm audit` (high and critical) runs in CI. |
 
 ## 8. Optimisations: speed and cost
@@ -234,7 +236,7 @@ CI (`.github/workflows/ci.yml`) runs type check, lint, unit tests and `npm audit
 
 ## 10. Observability
 
-- **Per answer:** "How I answered" shows the plan (model, latency, category, job query), every tool step with timing and result, the fact check, guardrails that fired, and tokens and cost per stage.
+- **Per answer (admins):** "How I answered" shows the plan (model, latency, category, job query), every tool step with timing and result, the fact check, guardrails that fired, and tokens and cost per stage.
 - **Per call:** `core.usage` records stage, model, input, output and thinking tokens, latency, cost and success.
 - **Dashboard:** time to first word p50/p95, grounding failures, agent routes with average latency, guardrails fired, reported answers, cost by day, stage and model, human vs AI sentiment, and a drill-down for every conversation.
 
@@ -333,6 +335,7 @@ npm run dev                         # http://localhost:3000
 | `npm run eval:kb` · `npm run eval:jobs` · `npm run eval:agent` | Model evals against the real agent |
 | `npm run check:agent` | The MCP guide's part 5 checks |
 | `npm run hash:password` | Prints the scrypt hash for `DEMO_PASSWORD_HASH` |
+| `npm run user:add -- <name> <user\|admin>` | Creates an account (scrypt hash); a generated password goes to `.env.local`, never printed |
 
 ```
 src/

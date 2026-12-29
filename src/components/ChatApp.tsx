@@ -41,6 +41,18 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
   const [now, setNow] = useState(() => Date.now());
   const [dragging, setDragging] = useState(false);
   const [query, setQuery] = useState("");
+  // Admins can switch the agent trace off (e.g. to see the learner view); learners never get it.
+  const [details, setDetails] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => { try { setDetails(localStorage.getItem("agentDetails") !== "off"); } catch { /* private mode */ } }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const showDetails = isAdmin && details;
+  function toggleDetails() {
+    const next = !details;
+    setDetails(next);
+    try { localStorage.setItem("agentDetails", next ? "on" : "off"); } catch { /* private mode */ }
+  }
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -316,7 +328,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
                     <span className="truncate text-sm font-medium text-ink">{c.title || "New chat"}</span>
                     <span className="shrink-0 text-[11px] text-muted">{relTime(c.updatedAt, now)}</span>
                   </div>
-                  <div className="text-xs text-muted">{c.messages} messages · {fmtUsd(Number(c.costUsd) || 0)}</div>
+                  <div className="text-xs text-muted">{c.messages} messages{showDetails && c.costUsd !== undefined ? ` · ${fmtUsd(Number(c.costUsd) || 0)}` : ""}</div>
                 </button>
                 <button type="button" onClick={() => deleteConversation(c.id)} aria-label={`Delete chat ${c.title || ""}`}
                   title="Delete chat"
@@ -328,7 +340,13 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
           </ul>
         </nav>
         <div className="space-y-1 border-t border-line px-4 py-3 text-xs text-muted">
-          <div>Signed in as <span className="font-medium text-ink">{username}</span></div>
+          <div>Signed in as <span className="font-medium text-ink">{username}</span>{isAdmin && <span className="ml-1 rounded bg-accent-soft px-1 text-[10px] font-semibold uppercase text-wa-teal">admin</span>}</div>
+          {isAdmin && (
+            <label className="flex cursor-pointer items-center gap-1.5">
+              <input type="checkbox" checked={details} onChange={toggleDetails} className="h-3.5 w-3.5 accent-[#128c7e]" />
+              Show agent details (tools, tokens, cost)
+            </label>
+          )}
           <button type="button" onClick={deleteMyData} className="text-muted underline-offset-2 hover:text-red-600 hover:underline">
             Delete my data
           </button>
@@ -345,7 +363,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
             <h1 className="truncate font-semibold">{activeTitle}</h1>
             <p className="text-xs text-white/80">
               {sending ? <span className="inline-flex items-center gap-1"><span className="h-1.5 w-1.5 animate-pulse rounded-full bg-wa-green" /> agent working…</span>
-                : <>Conversation cost {fmtUsd(totalCost)}</>}
+                : showDetails ? <>Conversation cost {fmtUsd(totalCost)}</> : <>Answers from the Alumnx Knowledge Base</>}
             </p>
           </div>
           {isAdmin && (
@@ -378,7 +396,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               </div>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} onReport={reportMessage} onAsk={(q) => send(q)}
+              <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} onReport={reportMessage} onAsk={(q) => send(q)} showDetails={showDetails}
                 showFollowUps={m.key === lastAssistant && !sending} />
             ))}
             <div ref={bottomRef} />
@@ -408,6 +426,12 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
                   </label>
                 )}
                 {fileError && <p role="alert" className="text-sm text-red-700">{fileError}</p>}
+                {file && (
+                  <p className="basis-full text-[11px] text-muted">
+                    🔒 Your resume is read in memory and not stored. Email, phone, links and address are removed before the AI sees it.
+                    Only your skills summary is kept, and only if you tick the box. You can delete your data at any time.
+                  </p>
+                )}
               </div>
             )}
             <div className="flex items-end gap-2">

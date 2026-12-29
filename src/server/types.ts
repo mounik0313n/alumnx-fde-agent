@@ -43,7 +43,7 @@ export type ChatEvent =
   | { type: "jobs"; jobs: JobCard[]; profile?: ResumeProfile }
   | { type: "plan"; plan: AgentPlan }                     // the planning agent's decision, before any tool runs
   | { type: "step"; step: AgentStep }                      // a tool started or finished (same `tool`, state changes)
-  | { type: "done"; category: string; citations: Citation[]; usage: MessageUsage; ttfwMs: number; grounded: boolean;
+  | { type: "done"; category: string; citations: Citation[]; usage?: MessageUsage; ttfwMs: number; grounded: boolean;
       groundingAction: GroundingAction; followUps: string[]; guardrails: string[] }
   | { type: "error"; message: string };
 
@@ -76,7 +76,7 @@ export type ChatMessage = {
   createdAt: string;
 };
 
-export type ConversationSummary = { id: string; title: string; updatedAt: string; costUsd: number; messages: number };
+export type ConversationSummary = { id: string; title: string; updatedAt: string; costUsd?: number; messages: number };
 
 export type Session = { userId: string; username: string; role: "user" | "admin" };
 

@@ -8,17 +8,35 @@ const COOKIE = "ax_session";
 const key = () => new TextEncoder().encode(process.env.SESSION_SECRET!);
 
 
-/** Checks the demo login from env and returns the user row, creating it once. */
+// A fixed scrypt hash used when the username is unknown, so a wrong username costs the same time as a wrong
+// password (no user enumeration by timing).
+const DUMMY_HASH = "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA$" + "A".repeat(86);
+
+/**
+ * Login. Accounts live in core.users with an scrypt hash and a role ('user' = learner, 'admin').
+ * The env demo admin (DEMO_USERNAME + DEMO_PASSWORD_HASH, or DEMO_PASSWORD locally) still works as a bootstrap.
+ */
 export async function verifyLogin(username: string, password: string): Promise<Session | null> {
-  // Production stores only an scrypt hash (DEMO_PASSWORD_HASH); a plain DEMO_PASSWORD is accepted for local dev.
-  const hash = process.env.DEMO_PASSWORD_HASH;
-  const userOk = sameText(username, process.env.DEMO_USERNAME!);
-  const passOk = hash ? verifyPassword(password, hash) : sameText(password, process.env.DEMO_PASSWORD ?? "\u0000");
-  const ok = userOk && passOk;
-  if (!ok) return null;
-  const rows = await sql`insert into core.users (username, role) values (${username}, 'admin')
-    on conflict (username) do update set username = excluded.username returning id, username, role`;
-  const r = rows[0] as { id: string; username: string; role: "user" | "admin" };
+  const name = username.trim().toLowerCase();
+  const rows = (await sql`select id, username, role, password_hash, disabled from core.users where lower(username) = ${name}`) as
+    { id: string; username: string; role: "user" | "admin"; password_hash: string | null; disabled: boolean }[];
+  const u = rows[0];
+
+  if (u?.password_hash) {
+    if (!verifyPassword(password, u.password_hash) || u.disabled) return null;
+    await sql`update core.users set last_login_at = now() where id = ${u.id}`;
+    return { userId: u.id, username: u.username, role: u.role };
+  }
+
+  // Bootstrap admin from env.
+  const envHash = process.env.DEMO_PASSWORD_HASH;
+  const userOk = sameText(name, (process.env.DEMO_USERNAME ?? "").toLowerCase());
+  const passOk = envHash ? verifyPassword(password, envHash) : sameText(password, process.env.DEMO_PASSWORD ?? "\u0000");
+  if (!u) verifyPassword(password, DUMMY_HASH); // equalise timing for unknown usernames
+  if (!(userOk && passOk) || u?.disabled) return null;
+  const r = (await sql`insert into core.users (username, role, last_login_at) values (${process.env.DEMO_USERNAME!}, 'admin', now())
+    on conflict (username) do update set last_login_at = now() returning id, username, role`)[0] as
+    { id: string; username: string; role: "user" | "admin" };
   return { userId: r.id, username: r.username, role: r.role };
 }
 
@@ -39,7 +57,12 @@ export async function getSession(): Promise<Session | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    return { userId: String(payload.userId), username: String(payload.username), role: payload.role as Session["role"] };
+    // Role and status come from the database on every request, so disabling a user or changing a role takes
+    // effect at once instead of when the 7-day token expires.
+    const rows = (await sql`select username, role, disabled from core.users where id = ${String(payload.userId)}`) as
+      { username: string; role: Session["role"]; disabled: boolean }[];
+    if (!rows[0] || rows[0].disabled) return null;
+    return { userId: String(payload.userId), username: rows[0].username, role: rows[0].role };
   } catch {
     return null;
   }

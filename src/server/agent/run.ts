@@ -120,6 +120,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   }
 
   let plan: Plan;
+  let plannerModel = "";
   try {
     const recent = past.slice(-4).map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n");
     const r = await generate<Plan>({
@@ -127,6 +128,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
       contents: `attached=${Boolean(input.file)}\n<history>\n${recent}\n</history>\nMessage: ${message}`, ctx, timeoutMs: 4000,
     });
     usages.push(toStage(r.usage));
+    plannerModel = r.usage.model;
     plan = { ...r.data, jobQuery: r.data.jobQuery ?? "", steps: (r.data.steps ?? []).slice(0, 3) };
   } catch {
     // Planner unavailable: answer from the KB, or read the attached resume.
@@ -283,6 +285,10 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
       values (${assistantMessageId}, ${conversationId}, 'assistant', ${display}, ${plan.category},
       ${JSON.stringify(citations)}, ${jobs.length ? JSON.stringify(jobs) : null}, ${JSON.stringify(meta)})`,
     sql`update core.conversations set updated_at = now() where id = ${conversationId}`,
+    // AI-evaluated sentiment comes from the planner's own read of the message (one call fewer per message).
+    ...(plan.sentiment && plannerModel ? [sql`insert into core.sentiment (message_id, label, confidence, model)
+      values (${userMessageId}, ${plan.sentiment}, ${Math.min(1, Math.max(0, plan.sentimentConfidence ?? 0.5))}, ${plannerModel})
+      on conflict (message_id) do nothing`] : []),
     sql`insert into raw.events (type, payload) values ('message.created', ${JSON.stringify({ conversationId, userMessageId, assistantMessageId, turn })})`,
   ]);
   outcome.value = { conversationId, userMessageId, assistantMessageId, turn };

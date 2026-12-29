@@ -18,6 +18,9 @@ const FALLBACK: Record<string, string> = {
   "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
 };
 
+/** Per-minute quota exceeded (429): retrying the same model immediately is pointless. */
+const quotaHit = (e: unknown) => /429|RESOURCE_EXHAUSTED/.test(String((e as Error)?.message ?? e));
+
 /** Same model twice (Gemini 503s are often momentary), then its stand-in. */
 const attempts = (m: string) => [m, m, FALLBACK[m]].filter(Boolean) as string[];
 
@@ -100,7 +103,7 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
   const tryModels = attempts(a.model);
   let lastErr: unknown;
   for (const [i, model] of tryModels.entries()) {
-    if (i === 1) await new Promise((r) => setTimeout(r, 700)); // brief backoff before retrying the same model
+    if (i === 1) { if (quotaHit(lastErr)) continue; await new Promise((r) => setTimeout(r, 700)); } // a quota error won't clear in 0.7 s: go to the stand-in model
     const t0 = Date.now();
     const signal = AbortSignal.timeout(a.timeoutMs ?? 20_000);
     try {
@@ -136,7 +139,7 @@ export function stream(a: GenArgs) {
     const tryModels = attempts(a.model);
     let lastErr: unknown;
     for (const [i, model] of tryModels.entries()) {
-      if (i === 1) await new Promise((r) => setTimeout(r, 700));
+      if (i === 1) { if (quotaHit(lastErr)) continue; await new Promise((r) => setTimeout(r, 700)); }
       const t0 = Date.now();
       let yielded = false;
       const ac = new AbortController();

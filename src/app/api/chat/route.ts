@@ -29,7 +29,10 @@ export async function POST(req: Request) {
         for await (const e of runChat(input, outcome)) send(e);
       } catch (e) {
         console.error("chat failed", e);
-        send({ type: "error", message: e instanceof UserFacingError ? e.message : "Something went wrong on our side. Please try again." });
+        const busy = /429|RESOURCE_EXHAUSTED|quota/i.test(String((e as Error)?.message ?? e));
+        send({ type: "error", message: e instanceof UserFacingError ? e.message
+          : busy ? "The assistant is very busy right now (AI usage limit reached). Please try again in a minute."
+          : "Something went wrong on our side. Please try again." });
       } finally {
         controller.close();
       }

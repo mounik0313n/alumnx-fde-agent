@@ -17,6 +17,9 @@ const SENTIMENT_SCHEMA = {
 };
 
 async function sentiment(e: MessageCreated, userId: string) {
+  // The planner normally scores sentiment in the same call; this runs only when it couldn't.
+  const done = (await sql`select 1 from core.sentiment where message_id = ${e.userMessageId}`) as unknown[];
+  if (done.length) return;
   const [m] = (await sql`select content from core.messages where id = ${e.userMessageId}`) as { content: string }[];
   if (!m) return;
   const r = await generate<{ label: "positive" | "neutral" | "negative"; confidence: number; category: string }>({

@@ -19,3 +19,4 @@ Each significant choice, why we made it, and what we rejected. Add a new ADR rat
 | [ADR-013](ADR-013-fast-first-word.md) | Search starts with the planner; speed measured from day 1 |
 | [ADR-014](ADR-014-retrieval-by-eval.md) | Retrieval method chosen by a day-1 evaluation |
 - [ADR-015](ADR-015-build-changes.md): changes made while building (single app, whole KB, 3.1 Flash Lite, fast path, retries)
+- [ADR-016](ADR-016-agent-routes-everything.md): the planning agent routes every message (no regex), speculative composer, keyword job search, recall_jobs, scanned PDFs

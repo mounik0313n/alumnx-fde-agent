@@ -76,7 +76,7 @@ export async function handleEvent(id: number): Promise<boolean> {
 export async function eventIdsFor(assistantMessageId: string) {
   const rows = (await sql`select id from raw.events where processed_at is null
     and payload->>'assistantMessageId' = ${assistantMessageId}`) as { id: number }[];
-  return rows.map((r) => r.id);
+  return rows.map((r) => Number(r.id)); // bigint comes back as text
 }
 
 /** Sweep: picks up events that were missed (older than 1 minute, fewer than 5 attempts). */

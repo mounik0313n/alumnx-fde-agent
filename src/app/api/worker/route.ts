@@ -8,8 +8,10 @@ export const maxDuration = 60;
 export async function POST(req: Request) {
   const body = await req.text();
   if (!(await verifyQStash(req, body))) return Response.json({ error: "Bad signature." }, { status: 401 });
-  const { eventId } = JSON.parse(body) as { eventId?: number };
-  if (!Number.isInteger(eventId)) return Response.json({ error: "eventId required." }, { status: 400 });
-  const ok = await handleEvent(eventId!);
+  // Postgres bigint ids arrive as text ("393"): accept a number or a numeric string, nothing else.
+  let eventId: number;
+  try { eventId = Number((JSON.parse(body) as { eventId?: unknown }).eventId); } catch { eventId = NaN; }
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) return Response.json({ error: "eventId required." }, { status: 400 });
+  const ok = await handleEvent(eventId);
   return Response.json({ ok }, { status: ok ? 200 : 500 });
 }

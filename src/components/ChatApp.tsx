@@ -1,0 +1,363 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ChatEvent, ChatMessage, ConversationSummary } from "@/server/types";
+import MessageBubble, { type UIMessage } from "./MessageBubble";
+import { fmtUsd, relTime } from "./format";
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const STARTERS = [
+  "When does the next cohort start?",
+  "How much does the AI FDE Accelerator cost?",
+  "What will I learn in the AI FDE Accelerator?",
+];
+const RESUME_PROMPT = "Here is my resume. Find me matching jobs on Alumnx.";
+
+function isAllowedFile(f: File) {
+  const name = f.name.toLowerCase();
+  return name.endsWith(".pdf") || name.endsWith(".docx");
+}
+
+let seq = 0;
+const tmpKey = (p: string) => `tmp-${p}-${Date.now()}-${seq++}`;
+
+export default function ChatApp({ username, isAdmin }: { username: string; isAdmin: boolean }) {
+  const router = useRouter();
+  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [title, setTitle] = useState<string>("New chat");
+  const [messages, setMessages] = useState<UIMessage[]>([]);
+  const [totalCost, setTotalCost] = useState(0);
+  const [input, setInput] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [saveProfile, setSaveProfile] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [loadingConv, setLoadingConv] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+
+  const abortRef = useRef<AbortController | null>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+
+  const loadConversations = useCallback(async () => {
+    try {
+      const res = await fetch("/api/conversations", { cache: "no-store" });
+      if (res.status === 401) { router.replace("/login"); return; }
+      if (res.ok) setConversations(await res.json());
+    } catch { /* list stays as is */ }
+  }, [router]);
+
+  useEffect(() => {
+    const t = setTimeout(loadConversations, 0);
+    const i = setInterval(() => setNow(Date.now()), 60_000);
+    return () => { clearTimeout(t); clearInterval(i); };
+  }, [loadConversations]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages]);
+
+  const patch = (key: string, fn: (m: UIMessage) => UIMessage) =>
+    setMessages((ms) => ms.map((m) => (m.key === key ? fn(m) : m)));
+
+  function newChat() {
+    abortRef.current?.abort();
+    setActiveId(null);
+    setTitle("New chat");
+    setMessages([]);
+    setTotalCost(0);
+    setSidebarOpen(false);
+    setSending(false);
+    textRef.current?.focus();
+  }
+
+  async function openConversation(id: string) {
+    if (id === activeId) { setSidebarOpen(false); return; }
+    abortRef.current?.abort();
+    setSending(false);
+    setActiveId(id);
+    setSidebarOpen(false);
+    setLoadingConv(true);
+    setMessages([]);
+    try {
+      const res = await fetch(`/api/conversations/${id}`, { cache: "no-store" });
+      if (res.status === 401) { router.replace("/login"); return; }
+      if (!res.ok) throw new Error();
+      const data = (await res.json()) as { id: string; title: string; messages: ChatMessage[]; totalCostUsd: number };
+      setTitle(data.title || "Chat");
+      setMessages(data.messages.map((m) => ({ ...m, meta: m.meta ?? {}, key: m.id })));
+      setTotalCost(Number(data.totalCostUsd) || 0);
+    } catch {
+      setMessages([]);
+      setTitle("Could not load this chat");
+    } finally {
+      setLoadingConv(false);
+    }
+  }
+
+  function pickFile(f: File | null | undefined) {
+    setFileError(null);
+    if (!f) return;
+    if (!isAllowedFile(f)) { setFileError("Please attach a PDF or DOCX file."); return; }
+    if (f.size > MAX_BYTES) { setFileError("That file is over 5 MB. Please attach a smaller one."); return; }
+    setFile(f);
+    if (!input.trim()) setInput(RESUME_PROMPT);
+  }
+
+  function clearFile() {
+    setFile(null);
+    setSaveProfile(false);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function send(raw?: string) {
+    const text = (raw ?? input).trim() || (file ? RESUME_PROMPT : "");
+    if (!text || sending) return;
+
+    const ts = new Date().toISOString();
+    const uKey = tmpKey("u");
+    const aKey = tmpKey("a");
+    const base = { category: null, citations: null, jobs: null, feedback: null, createdAt: ts };
+    setMessages((ms) => [
+      ...ms,
+      { ...base, key: uKey, id: uKey, role: "user", content: text, meta: file ? { attachment: file.name } : {} },
+      { ...base, key: aKey, id: aKey, role: "assistant", content: "", meta: {}, pending: true, status: "Thinking…" },
+    ]);
+
+    const fd = new FormData();
+    fd.set("message", text);
+    if (activeId) fd.set("conversationId", activeId);
+    if (file) fd.set("file", file);
+    fd.set("saveProfile", file && saveProfile ? "true" : "false");
+
+    setInput("");
+    clearFile();
+    setSending(true);
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    const fail = (msg: string) => patch(aKey, (m) => ({ ...m, pending: false, status: undefined, error: msg }));
+
+    try {
+      const res = await fetch("/api/chat", { method: "POST", body: fd, signal: ctrl.signal });
+      if (res.status === 401) { router.replace("/login"); return; }
+      if (!res.ok || !res.body) {
+        const body = await res.json().catch(() => ({}));
+        fail(body.error ?? (res.status === 429 ? "You are sending messages too fast. Please wait a moment." : "Something went wrong. Please try again."));
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      let finished = false;
+      const handle = (ev: ChatEvent) => {
+        switch (ev.type) {
+          case "meta":
+            setActiveId(ev.conversationId);
+            setMessages((ms) => ms.map((m) =>
+              m.key === uKey ? { ...m, id: ev.userMessageId } : m.key === aKey ? { ...m, id: ev.assistantMessageId } : m));
+            break;
+          case "status": patch(aKey, (m) => ({ ...m, status: ev.text })); break;
+          case "delta": patch(aKey, (m) => ({ ...m, content: m.content + ev.text, status: undefined })); break;
+          case "replace": patch(aKey, (m) => ({ ...m, content: ev.text })); break;
+          case "jobs": patch(aKey, (m) => ({ ...m, jobs: ev.jobs })); break;
+          case "done":
+            finished = true;
+            patch(aKey, (m) => ({
+              ...m, pending: false, status: undefined, category: ev.category, citations: ev.citations,
+              meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded },
+            }));
+            setTotalCost((c) => c + (ev.usage?.totalCostUsd ?? 0));
+            break;
+          case "error": finished = true; fail(ev.message); break;
+        }
+      };
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (value) buf += decoder.decode(value, { stream: true });
+        let idx: number;
+        while ((idx = buf.indexOf("\n\n")) >= 0) {
+          const chunk = buf.slice(0, idx);
+          buf = buf.slice(idx + 2);
+          const data = chunk.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trimStart()).join("\n");
+          if (!data) continue;
+          try { handle(JSON.parse(data) as ChatEvent); } catch { /* skip a malformed event */ }
+        }
+        if (done) break;
+      }
+      if (!finished) patch(aKey, (m) => ({ ...m, pending: false, status: undefined,
+        error: m.content ? undefined : "The answer was cut off. Please try again." }));
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;
+      fail("Network error. Check your connection and try again.");
+    } finally {
+      if (abortRef.current === ctrl) { setSending(false); abortRef.current = null; }
+      loadConversations();
+    }
+  }
+
+  async function sendFeedback(m: UIMessage, rating: NonNullable<ChatMessage["feedback"]>) {
+    const prev = m.feedback;
+    patch(m.key, (x) => ({ ...x, feedback: rating }));
+    try {
+      const res = await fetch("/api/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageId: m.id, rating }),
+      });
+      if (!res.ok) throw new Error();
+    } catch {
+      patch(m.key, (x) => ({ ...x, feedback: prev }));
+    }
+  }
+
+  async function logout() {
+    await fetch("/api/logout", { method: "POST" }).catch(() => {});
+    router.replace("/login");
+  }
+
+  const activeTitle = activeId ? conversations.find((c) => c.id === activeId)?.title ?? title : "New chat";
+
+  return (
+    <div className="flex h-dvh overflow-hidden bg-[#f0f2f5]">
+      {/* Sidebar */}
+      {sidebarOpen && (
+        <button aria-label="Close chat list" className="fixed inset-0 z-20 bg-black/30 md:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+      <aside className={`fixed inset-y-0 left-0 z-30 flex w-72 max-w-[85vw] flex-col border-r border-gray-200 bg-white transition-transform md:static md:translate-x-0 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"}`}>
+        <div className="flex items-center justify-between bg-wa-dark px-4 py-3 text-white">
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-wa-green font-bold text-wa-dark">A</span>
+            <span className="font-semibold">Alumnx Assistant</span>
+          </div>
+        </div>
+        <div className="p-3">
+          <button type="button" onClick={newChat}
+            className="w-full rounded-full bg-wa-teal px-4 py-2 text-sm font-semibold text-white hover:bg-wa-dark">
+            + New chat
+          </button>
+        </div>
+        <nav className="flex-1 overflow-y-auto" aria-label="Conversations">
+          {conversations.length === 0 && <p className="px-4 py-2 text-sm text-gray-500">No chats yet.</p>}
+          <ul>
+            {conversations.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => openConversation(c.id)} aria-current={c.id === activeId ? "true" : undefined}
+                  className={`w-full border-b border-gray-100 px-4 py-2.5 text-left hover:bg-gray-50 ${c.id === activeId ? "bg-[#e7f3f1]" : ""}`}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-sm font-medium text-gray-900">{c.title || "New chat"}</span>
+                    <span className="shrink-0 text-[11px] text-gray-500">{relTime(c.updatedAt, now)}</span>
+                  </div>
+                  <div className="text-xs text-gray-500">{c.messages} messages · {fmtUsd(Number(c.costUsd) || 0)}</div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-gray-200 px-4 py-3 text-xs text-gray-600">
+          Signed in as <span className="font-medium text-gray-900">{username}</span>
+        </div>
+      </aside>
+
+      {/* Main */}
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center gap-2 bg-wa-dark px-3 py-2.5 text-white">
+          <button type="button" className="rounded p-1.5 hover:bg-white/10 md:hidden" aria-label="Open chat list" onClick={() => setSidebarOpen(true)}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+          </button>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate font-semibold">{activeTitle}</h1>
+            <p className="text-xs text-white/80">Conversation cost {fmtUsd(totalCost)}</p>
+          </div>
+          {isAdmin && (
+            <Link href="/dashboard" className="rounded-full px-3 py-1 text-sm hover:bg-white/10">Dashboard</Link>
+          )}
+          <button type="button" onClick={logout} className="rounded-full px-3 py-1 text-sm hover:bg-white/10">Log out</button>
+        </header>
+
+        <div className="chat-bg flex-1 overflow-y-auto">
+          <div className="mx-auto flex max-w-3xl flex-col gap-3 px-3 py-4">
+            {loadingConv && <p className="text-center text-sm text-gray-600">Loading chat…</p>}
+            {!loadingConv && messages.length === 0 && (
+              <div className="mx-auto mt-6 max-w-md rounded-2xl bg-white/90 p-5 text-center shadow-sm">
+                <h2 className="text-lg font-semibold text-gray-900">Hi {username}, how can I help?</h2>
+                <p className="mt-1 text-sm text-gray-600">
+                  Ask about Alumnx AI Labs programs, fees, cohorts and admissions, or upload your resume to find matching jobs.
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  {STARTERS.map((s) => (
+                    <button key={s} type="button" onClick={() => send(s)} disabled={sending}
+                      className="rounded-full bg-[#e7f3f1] px-4 py-2 text-sm text-wa-dark hover:bg-[#d4ebe7]">{s}</button>
+                  ))}
+                  <button type="button" onClick={() => { setInput(RESUME_PROMPT); fileRef.current?.click(); }}
+                    className="rounded-full bg-[#e7f3f1] px-4 py-2 text-sm text-wa-dark hover:bg-[#d4ebe7]">
+                    📎 Upload my resume and find jobs
+                  </button>
+                </div>
+              </div>
+            )}
+            {messages.map((m) => <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} />)}
+            <div ref={bottomRef} />
+          </div>
+        </div>
+
+        {/* Composer */}
+        <form className="border-t border-gray-200 bg-[#f0f2f5] px-2 py-2 sm:px-4"
+          onSubmit={(e) => { e.preventDefault(); send(); }}>
+          <div className="mx-auto max-w-3xl">
+            {(file || fileError) && (
+              <div className="mb-2 flex flex-wrap items-center gap-2 px-1">
+                {file && (
+                  <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-white px-3 py-1 text-sm shadow-sm ring-1 ring-gray-200">
+                    <span aria-hidden>📎</span>
+                    <span className="truncate">{file.name}</span>
+                    <span className="text-xs text-gray-500">({Math.ceil(file.size / 1024)} KB)</span>
+                    <button type="button" onClick={clearFile} aria-label="Remove attachment"
+                      className="ml-1 rounded-full px-1 text-gray-500 hover:bg-gray-100 hover:text-gray-900">✕</button>
+                  </span>
+                )}
+                {file && (
+                  <label className="inline-flex items-center gap-1.5 text-sm text-gray-700">
+                    <input type="checkbox" checked={saveProfile} onChange={(e) => setSaveProfile(e.target.checked)}
+                      className="h-4 w-4 accent-[#128c7e]" />
+                    Save my skills profile for follow-ups
+                  </label>
+                )}
+                {fileError && <p role="alert" className="text-sm text-red-700">{fileError}</p>}
+              </div>
+            )}
+            <div className="flex items-end gap-2">
+              <input ref={fileRef} type="file" className="hidden"
+                accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                onChange={(e) => pickFile(e.target.files?.[0])} />
+              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach resume (PDF or DOCX, up to 5 MB)"
+                title="Attach resume (PDF or DOCX, up to 5 MB)"
+                className="mb-0.5 rounded-full p-2.5 text-gray-600 hover:bg-gray-200">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+                  <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
+                </svg>
+              </button>
+              <label htmlFor="composer" className="sr-only">Message</label>
+              <textarea id="composer" ref={textRef} value={input} rows={1} maxLength={4000}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+                }}
+                placeholder="Type a message"
+                className="max-h-40 min-h-[44px] flex-1 resize-none rounded-3xl border-0 bg-white px-4 py-2.5 text-[15px] shadow-sm outline-none focus:ring-2 focus:ring-wa-teal/40"
+                style={{ fieldSizing: "content" } as React.CSSProperties} />
+              <button type="submit" disabled={sending || (!input.trim() && !file)} aria-label="Send"
+                className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-wa-teal text-white hover:bg-wa-dark disabled:opacity-50">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden><path d="M2 21l21-9L2 3v7l15 2-15 2z" /></svg>
+              </button>
+            </div>
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,60 @@
+// Grounding check (ADR-008, ADR-012): every cited chunk must have been retrieved, and every
+// number, date, amount, percentage and email in the answer must appear in the cited text.
+
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+
+/** Pulls comparable facts out of text: dates as "d:18-jan", numbers as "n:25000", emails as "e:...". */
+export function extractFacts(text: string): Set<string> {
+  const facts = new Set<string>();
+  let t = text.toLowerCase().replace(/\u00a0/g, " ");
+
+  for (const m of t.matchAll(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g)) facts.add(`e:${m[0]}`);
+  t = t.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g, " ");
+
+  const month = (s: string) => MONTHS[MONTHS.findIndex((m) => s.startsWith(m))];
+  // "18 jan", "18th january"
+  t = t.replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\b`, "g"), (_, d, mo) => {
+    facts.add(`d:${Number(d)}-${month(mo)}`); return " ";
+  });
+  // "january 18", "jan 18th"
+  t = t.replace(new RegExp(`\\b${MONTH_RE}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, "g"), (_, mo, d) => {
+    facts.add(`d:${Number(d)}-${month(mo)}`); return " ";
+  });
+
+  // Numbers: "₹25,000", "25000 inr", "rs. 1.5 lakh", "40%", "3 years". Lakh and k are expanded.
+  for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|k\b|crores?)?/g)) {
+    const raw = m[1].replace(/,/g, "");
+    let n = Number(raw);
+    if (!Number.isFinite(n)) continue;
+    const unit = m[2] ?? "";
+    if (/^la/.test(unit)) n *= 100_000;
+    else if (unit === "k") n *= 1_000;
+    else if (/^cr/.test(unit)) n *= 10_000_000;
+    // List numbering and tiny counts ("1.", "step 2") are not checked.
+    const before = t.slice(Math.max(0, (m.index ?? 0) - 2), m.index);
+    const isCurrencyOrPct = /[₹$]|rs\.?\s?$/.test(t.slice(Math.max(0, (m.index ?? 0) - 4), m.index)) || /^\s*%/.test(t.slice((m.index ?? 0) + m[0].length));
+    if (n <= 10 && !isCurrencyOrPct && !unit) continue;
+    if (/\n\s*$|^$/.test(before) && n <= 20 && !isCurrencyOrPct) continue;
+    facts.add(`n:${n}`);
+  }
+  return facts;
+}
+
+export type GroundingResult = { ok: boolean; badCitations: string[]; missingFacts: string[] };
+
+/**
+ * @param answer   the composer's answer (citation markers removed or not, either works)
+ * @param cited    chunk ids the answer cites
+ * @param retrieved map of chunk id -> text that was actually given to the composer
+ * @param extraTrusted other text the answer may quote numbers from (the user's own message, job data)
+ */
+export function checkGrounding(answer: string, cited: string[], retrieved: Map<string, string>, extraTrusted = ""): GroundingResult {
+  // A citation label that matches no chunk is dropped, not trusted. The facts are what must be grounded.
+  const badCitations = cited.filter((id) => !retrieved.has(id));
+  const sourceText = cited.filter((id) => retrieved.has(id)).map((id) => retrieved.get(id)!).join("\n") + "\n" + extraTrusted;
+  const allowed = extractFacts(sourceText);
+  const answerFacts = extractFacts(answer.replace(/\[[a-z0-9.\-, ]+\]/gi, " "));
+  const missingFacts = [...answerFacts].filter((f) => !allowed.has(f));
+  return { ok: missingFacts.length === 0, badCitations, missingFacts };
+}

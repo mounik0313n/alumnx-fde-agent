@@ -1,0 +1,48 @@
+import { after } from "next/server";
+import { getSession } from "@/server/auth";
+import { runChat, type ChatOutcome } from "@/server/agent/run";
+import { processLatestFor, sweep } from "@/server/worker/handlers";
+import { UserFacingError, type ChatEvent } from "@/server/types";
+
+export const maxDuration = 60;
+
+export async function POST(req: Request) {
+  const session = await getSession();
+  if (!session) return Response.json({ error: "Please log in." }, { status: 401 });
+
+  const form = await req.formData();
+  const file = form.get("file");
+  const input = {
+    session,
+    conversationId: (form.get("conversationId") as string) || undefined,
+    message: String(form.get("message") ?? ""),
+    file: file instanceof File && file.size > 0 ? file : null,
+    saveProfile: form.get("saveProfile") === "true",
+  };
+
+  const outcome: { value: ChatOutcome } = { value: null };
+  const enc = new TextEncoder();
+  const body = new ReadableStream({
+    async start(controller) {
+      const send = (e: ChatEvent) => controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
+      try {
+        for await (const e of runChat(input, outcome)) send(e);
+      } catch (e) {
+        console.error("chat failed", e);
+        send({ type: "error", message: e instanceof UserFacingError ? e.message : "Something went wrong on our side. Please try again." });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  // Background work runs after the reply is sent (phase 1 of ADR-011).
+  after(async () => {
+    if (outcome.value) await processLatestFor(outcome.value.assistantMessageId).catch(console.error);
+    await sweep(3).catch(console.error);
+  });
+
+  return new Response(body, {
+    headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" },
+  });
+}

@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alumnx assistant architecture</title>
+<meta name="claude:search" content="Production architecture for a WhatsApp-style AI assistant for Alumnx AI Labs. Three flowcharts show how a planner agent picks tools (knowledge base search, resume analysis, job matching through the Alumnx Jobs MCP server), how jobs are ranked, and where the system runs on Vercel, Neon Postgres, Upstash Redis and Gemini. Tables cover reliability, cost control, security and evaluation. Also called a system design diagram or agent flowchart.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#13111c);--ink:light-dark(#15121f,#ece9f5);--muted:light-dark(#5d5873,#a9a3bf);
+--brand:light-dark(#5b2be0,#a58cff);--band:light-dark(#4a1fc9,#271a5e);--green:light-dark(#0a7c62,#3fc79f);
+--card:light-dark(#ffffff,#1c1929);--agent:light-dark(#ece4ff,#2b2152);--tool:light-dark(#f7f4ff,#1f1a38);--ext:light-dark(#e7f6f0,#12332b);
+--ui:light-dark(#fff6d6,#3a3214);--store:light-dark(#f2f2f5,#211f2b);--line:light-dark(#e3e0ec,#2f2b40);--alt:light-dark(#f7f5fc,#181523)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+header{background:var(--band);color:#fff}
+header h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px;font-weight:800}
+header p{max-width:72ch;margin:0;font-size:17px;color:#e6defd}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:20px}
+.facts div{font-size:14px;color:#cfc2fb}.facts b{display:block;font-size:24px;color:#fff;line-height:1.2}
+nav{display:flex;gap:18px;flex-wrap:wrap;font-size:15px;padding-block:14px;border-bottom:1px solid var(--line)}
+nav a{color:var(--brand);font-weight:700;text-decoration:none}
+figure{margin:0}
+.dia{overflow-x:auto;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg)}
+.dia svg{display:block;width:100%;min-width:940px;height:auto;color:var(--ink);font-family:Manrope,system-ui,sans-serif}
+figcaption{color:var(--muted);font-size:14px;margin-top:10px;max-width:85ch}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:10px;font-size:14px;color:var(--muted)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key i{width:16px;height:12px;border-radius:3px;border:1.5px solid var(--ink)}
+h2{font-size:28px;line-height:1.15;margin:0 0 6px}
+h2+p{margin:0 0 16px;color:var(--muted);max-width:80ch}
+h3{font-size:19px;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;color:var(--muted);font-size:14px}
+td:first-child{font-weight:700}
+.alt{background:var(--alt)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:28px}
+ul{margin:0;padding-left:20px}li{margin:6px 0}
+code{font-size:14px;background:var(--store);padding:1px 5px;border-radius:4px}
+.big{font-size:30px;font-weight:800;color:var(--brand);line-height:1.1}
+footer{color:var(--muted);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:400;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="in">
+<h1>Alumnx assistant architecture</h1>
+<p>A planner agent reads each message and picks up to three tools: Knowledge Base search, resume analysis or job matching through the Alumnx Jobs MCP server. A composer agent writes a streamed reply using only what the tools returned, and every answer must cite the KB sections it used. Every model call is logged with its tokens and cost, and every conversation feeds the dashboard.</p>
+<div class="facts">
+<div><b>&lt; 3 s</b>time to first word, KB answers (p95)</div>
+<div><b>0</b>uncited facts allowed</div>
+<div><b>2 of 6</b>portal tools allowed, post_job blocked</div>
+<div><b>9</b>cost stages tracked</div>
+</div>
+</div></header>
+
+<div class="band" style="padding-block:0"><div class="in"><nav class="scroll">
+<a href="#agent">Agent and tools</a><a href="#jobs">Job matching</a><a href="#system">System</a><a href="#reliability">Reliability and cost</a><a href="#security">Security</a><a href="#quality">Quality</a>
+</nav></div></div>
+
+<section class="band" id="agent"><div class="in">
+<h2>What one message goes through</h2>
+<p>An agent with limits: the planner chooses tools, and ordinary code runs them with timeouts, retries and schema checks. That keeps cost and latency predictable and lets us test the routing.</p>
+<figure>
+<div class="dia"><svg viewBox="0 0 1240 690" role="img" aria-label="One message: web chat, request guard, context builder, planner agent, executor, four tools (get_profile, search_kb, analyse_resume, find_jobs), composer agent, grounding check, streamed reply; after the reply, sentiment and summary run in the background and every model call is logged." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<path d="M190,90 H226" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M420,90 H456" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M650,90 H686" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M890,90 H926" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M1075,140 V190" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<text x="1085" y="172" text-anchor="start" font-size="12" fill="var(--muted)">planned steps</text>
+<path d="M340,190 H1105" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M340,190 V236" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M590,190 V236" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M850,190 V236" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M1105,190 V236" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M970,292 H986" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M340,345 V390" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M590,345 V390" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M850,345 V390" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M1105,345 V390" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M340,390 H1105" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M790,390 V436" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="800" y="418" text-anchor="start" font-size="12" fill="var(--muted)">results or errors</text>
+<path d="M690,490 H654" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M460,490 H424" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M230,490 H105 V144" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="113" y="320" text-anchor="start" font-size="12" fill="var(--muted)">streamed</text>
+<path d="M325,540 V627 H456" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="333" y="600" text-anchor="start" font-size="12" fill="var(--muted)">event</text>
+<rect x="20" y="40" width="170" height="100" rx="10" fill="var(--ui)" stroke="currentColor" stroke-width="1.3"/>
+<text x="105.0" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Web chat</text>
+<text x="105.0" y="82" text-anchor="middle" font-size="12" fill="currentColor">WhatsApp style</text>
+<text x="105.0" y="97" text-anchor="middle" font-size="12" fill="currentColor">chat list · upload</text>
+<text x="105.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">ratings · cost chips</text>
+<rect x="230" y="40" width="190" height="100" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="325.0" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Request guard</text>
+<text x="325.0" y="82" text-anchor="middle" font-size="12" fill="currentColor">login · rate limit</text>
+<text x="325.0" y="97" text-anchor="middle" font-size="12" fill="currentColor">daily cost budget</text>
+<text x="325.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">message id · file checks</text>
+<rect x="460" y="40" width="190" height="100" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="555.0" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Context builder</text>
+<text x="555.0" y="82" text-anchor="middle" font-size="12" fill="currentColor">history in token budget</text>
+<text x="555.0" y="97" text-anchor="middle" font-size="12" fill="currentColor">rolling summary</text>
+<text x="555.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">saved resume profile</text>
+<rect x="690" y="40" width="200" height="100" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="790.0" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Planner agent</text>
+<text x="790.0" y="82" text-anchor="middle" font-size="12" fill="currentColor">3.1 Flash-Lite · JSON schema</text>
+<text x="790.0" y="97" text-anchor="middle" font-size="12" fill="currentColor">KB search starts in parallel</text>
+<text x="790.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">up to 3 tool steps</text>
+<rect x="930" y="40" width="290" height="100" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="1075.0" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Executor</text>
+<text x="1075.0" y="82" text-anchor="middle" font-size="12" fill="currentColor">parallel or in order</text>
+<text x="1075.0" y="97" text-anchor="middle" font-size="12" fill="currentColor">8 s timeout · 2 retries</text>
+<text x="1075.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">results checked by schema</text>
+<rect x="230" y="240" width="220" height="105" rx="10" fill="var(--tool)" stroke="var(--brand)" stroke-width="1.8"/>
+<text x="340.0" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">get_profile</text>
+<text x="340.0" y="282" text-anchor="middle" font-size="12" fill="currentColor">saved skills profile</text>
+<text x="340.0" y="297" text-anchor="middle" font-size="12" fill="currentColor">for follow-up questions</text>
+<text x="340.0" y="312" text-anchor="middle" font-size="12" fill="currentColor">e.g. skills to highlight</text>
+<rect x="470" y="240" width="240" height="105" rx="10" fill="var(--tool)" stroke="var(--brand)" stroke-width="1.8"/>
+<text x="590.0" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">search_kb</text>
+<text x="590.0" y="282" text-anchor="middle" font-size="12" fill="currentColor">vector + full-text search</text>
+<text x="590.0" y="297" text-anchor="middle" font-size="12" fill="currentColor">merged, top 5 chunks</text>
+<text x="590.0" y="312" text-anchor="middle" font-size="12" fill="currentColor">below threshold: no match</text>
+<rect x="730" y="240" width="240" height="105" rx="10" fill="var(--tool)" stroke="var(--brand)" stroke-width="1.8"/>
+<text x="850.0" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">analyse_resume</text>
+<text x="850.0" y="282" text-anchor="middle" font-size="12" fill="currentColor">PDF / DOCX checked, parsed</text>
+<text x="850.0" y="297" text-anchor="middle" font-size="12" fill="currentColor">contact details removed</text>
+<text x="850.0" y="312" text-anchor="middle" font-size="12" fill="currentColor">profile JSON (3.5 Lite)</text>
+<rect x="990" y="240" width="230" height="105" rx="10" fill="var(--tool)" stroke="var(--brand)" stroke-width="1.8"/>
+<text x="1105.0" y="263" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">find_jobs</text>
+<text x="1105.0" y="282" text-anchor="middle" font-size="12" fill="currentColor">Alumnx MCP, 2 tools only</text>
+<text x="1105.0" y="297" text-anchor="middle" font-size="12" fill="currentColor">rules + 3.8 Flash re-rank</text>
+<text x="1105.0" y="312" text-anchor="middle" font-size="12" fill="currentColor">top 6 job cards</text>
+<rect x="690" y="440" width="200" height="100" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="790.0" y="463" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Composer agent</text>
+<text x="790.0" y="482" text-anchor="middle" font-size="12" fill="currentColor">3.5 Flash-Lite · streams</text>
+<text x="790.0" y="497" text-anchor="middle" font-size="12" fill="currentColor">uses only tool results</text>
+<text x="790.0" y="512" text-anchor="middle" font-size="12" fill="currentColor">cites KB sections</text>
+<rect x="460" y="440" width="190" height="100" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="555.0" y="463" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Grounding check</text>
+<text x="555.0" y="482" text-anchor="middle" font-size="12" fill="currentColor">sources retrieved</text>
+<text x="555.0" y="497" text-anchor="middle" font-size="12" fill="currentColor">numbers must match</text>
+<text x="555.0" y="512" text-anchor="middle" font-size="12" fill="currentColor">retry, else refuse</text>
+<rect x="230" y="440" width="190" height="100" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="325.0" y="463" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Reply</text>
+<text x="325.0" y="482" text-anchor="middle" font-size="12" fill="currentColor">answer + sources</text>
+<text x="325.0" y="497" text-anchor="middle" font-size="12" fill="currentColor">job cards</text>
+<text x="325.0" y="512" text-anchor="middle" font-size="12" fill="currentColor">tokens · cost</text>
+<rect x="460" y="585" width="190" height="85" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="555.0" y="608" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Sentiment check</text>
+<text x="555.0" y="627" text-anchor="middle" font-size="12" fill="currentColor">worker code · after reply</text>
+<text x="555.0" y="642" text-anchor="middle" font-size="12" fill="currentColor">label + confidence</text>
+<text x="555.0" y="657" text-anchor="middle" font-size="12" fill="currentColor">stored as AI evaluated</text>
+<rect x="690" y="585" width="200" height="85" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="790.0" y="608" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Summary + title</text>
+<text x="790.0" y="627" text-anchor="middle" font-size="12" fill="currentColor">worker code · after reply</text>
+<text x="790.0" y="642" text-anchor="middle" font-size="12" fill="currentColor">rolling memory</text>
+<text x="790.0" y="657" text-anchor="middle" font-size="12" fill="currentColor">chat list title</text>
+<rect x="930" y="585" width="290" height="85" rx="10" fill="var(--store)" stroke="currentColor" stroke-width="1.3"/>
+<text x="1075.0" y="608" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Usage log</text>
+<text x="1075.0" y="627" text-anchor="middle" font-size="12" fill="currentColor">every model call: stage, model</text>
+<text x="1075.0" y="642" text-anchor="middle" font-size="12" fill="currentColor">tokens in / out / thinking</text>
+<text x="1075.0" y="657" text-anchor="middle" font-size="12" fill="currentColor">cost · latency → dashboard</text>
+<text x="980" y="233" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--muted)">profile</text>
+</svg></div>
+<div class="key">
+<span><i style="background:var(--agent);border-color:var(--brand)"></i>agent (model decides)</span>
+<span><i style="background:var(--tool);border-color:var(--brand)"></i>tool</span>
+<span><i style="background:var(--card)"></i>plain code</span>
+<span><i style="background:var(--ui)"></i>screen</span>
+<span><i style="background:var(--store)"></i>stored data</span>
+</div>
+<figcaption>A message can use several tools at once. For example, "What's the fee, and find me jobs for my resume?" runs search_kb, analyse_resume and find_jobs, and the composer writes one reply. If a tool fails, the composer is told about the error instead of the turn crashing.</figcaption>
+</figure>
+</div></section>
+
+<section class="band alt"><div class="in">
+<h2>The tools the planner can use</h2>
+<table class="stack">
+<thead><tr><th>Tool</th><th>Used when</th><th>Gives back</th><th>Safeguards</th></tr></thead>
+<tbody>
+<tr><td>search_kb</td><td>Questions about Alumnx, programs, cohorts, fees, the founder, projects, career advice</td><td>Top 5 KB chunks with section path and score</td><td>Vector and full-text results merged. Below the score threshold it returns "no match" and the bot says it doesn't know.</td></tr>
+<tr><td>analyse_resume</td><td>A PDF or DOCX is attached</td><td>Profile: skills, years, seniority, target roles, location</td><td>File type checked by its bytes, 4 MB and 10-page limits, parse timeout, contact details removed, raw file never stored</td></tr>
+<tr><td>find_jobs</td><td>After a resume, or "find React jobs"</td><td>Top 6 jobs with score, why each fits, skill gaps and the portal link</td><td>Only the 2 search tools allowed, circuit breaker, 10-minute cache</td></tr>
+<tr><td>get_profile</td><td>Follow-ups like "which skills should I highlight?"</td><td>The saved profile</td><td>Saved only with the user's consent and can be deleted</td></tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band" id="jobs"><div class="in">
+<h2>How jobs are matched</h2>
+<p>In testing, the portal's own matching ranked a freshers' trainee role first for a 3-year engineer. We fetch candidates from the portal, then rank them ourselves with checks we can verify plus Gemini's judgement.</p>
+<figure>
+<div class="dia"><svg viewBox="0 0 1240 180" role="img" aria-label="Job matching: resume profile, candidate search on the Alumnx MCP server, parse and dedupe, rule scores for experience, skills and location, Gemini re-rank of the top 15, blended score, top 6 job cards." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<path d="M162,82 H184" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M340,82 H362" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M518,82 H540" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M696,82 H718" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M874,82 H896" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M1052,82 H1074" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<rect x="10" y="30" width="152" height="105" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="86.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Resume profile</text>
+<text x="86.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">skills · years</text>
+<text x="86.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">target roles</text>
+<text x="86.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">location, remote</text>
+<rect x="188" y="30" width="152" height="105" rx="10" fill="var(--ext)" stroke="var(--green)" stroke-width="1.8"/>
+<text x="264.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Candidate search</text>
+<text x="264.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">MCP by resume (20)</text>
+<text x="264.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">MCP by keyword ×3</text>
+<text x="264.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">parallel · cached</text>
+<rect x="366" y="30" width="152" height="105" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="442.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Parse + dedupe</text>
+<text x="442.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">Markdown → job card</text>
+<text x="442.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">experience range</text>
+<text x="442.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">dedupe by job id</text>
+<rect x="544" y="30" width="152" height="105" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="620.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Rule scores</text>
+<text x="620.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">experience fit E</text>
+<text x="620.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">skill overlap S</text>
+<text x="620.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">location L</text>
+<rect x="722" y="30" width="152" height="105" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="798.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Gemini re-rank</text>
+<text x="798.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">top 15 · Flash</text>
+<text x="798.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">fit 0–100</text>
+<text x="798.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">why · skill gaps</text>
+<rect x="900" y="30" width="152" height="105" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="976.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Blend</text>
+<text x="976.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">0.4 Gemini + 0.3 S</text>
+<text x="976.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">+ 0.2 E + 0.1 L</text>
+<text x="976.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">keep top 6</text>
+<rect x="1078" y="30" width="152" height="105" rx="10" fill="var(--ui)" stroke="currentColor" stroke-width="1.3"/>
+<text x="1154.0" y="53" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Job cards</text>
+<text x="1154.0" y="72" text-anchor="middle" font-size="12" fill="currentColor">score · why it fits</text>
+<text x="1154.0" y="87" text-anchor="middle" font-size="12" fill="currentColor">skill gaps</text>
+<text x="1154.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">View job ↗ link</text>
+<text x="264" y="162" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--green)">post_job blocked in code</text>
+<text x="620" y="162" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--brand)">fresher role for 3+ yrs → E ≤ 0.2</text>
+<text x="976" y="162" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--brand)">neither score decides alone</text>
+</svg></div>
+<figcaption>Experience fit drops 0.25 per year outside the job's range. Skill overlap uses a synonym map (LLMs and LLM APIs, JS and JavaScript). Each job's portal link is kept unchanged, and each View job click is logged to measure match quality.</figcaption>
+</figure>
+</div></section>
+
+<section class="band alt" id="system"><div class="in">
+<h2>Where it runs: decoupled code, deployed in stages</h2>
+<p>The <b>web</b> service answers the user and runs the agent, because the user is waiting. Everything that can happen afterwards (sentiment, summaries, KB indexing) is separate <b>worker</b> code fed by <b>events</b> saved with each message. At first it runs right after the reply inside web; once the core works it becomes its own service with QStash delivering the events (phase 2), so a failing worker can never break chat. The dashboard reads the live tables, so a new chat shows immediately. Everything runs in Singapore for $0 a month.</p>
+<figure>
+<div class="dia"><svg viewBox="0 0 1240 465" role="img" aria-label="Decoupled deployment: web service on Vercel (chat API with the agent, jobs gateway, app and dashboard APIs, outbox) publishes events to Upstash QStash; a separate worker service (sentiment, summary, analytics, KB ingest) consumes them; both use Neon Postgres with raw, core, mart and kb schemas; Gemini, the Alumnx MCP server and Upstash Redis are external services." xmlns="http://www.w3.org/2000/svg">
+<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+<rect x="215" y="20" width="300" height="290" rx="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="231" y="46" font-size="14" font-weight="700" fill="currentColor">web · Vercel sin1</text>
+<rect x="805" y="20" width="260" height="290" rx="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="6 5"/>
+<text x="821" y="46" font-size="14" font-weight="700" fill="currentColor">worker code (own service: phase 2)</text>
+<path d="M180,117 H226" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" marker-start="url(#ah)"/>
+<text x="197" y="108" text-anchor="middle" font-size="12" fill="var(--muted)">HTTPS</text>
+<path d="M180,377 H226" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="203" y="368" text-anchor="middle" font-size="12" fill="var(--muted)">migrate</text>
+<path d="M500,264 H530 V230 H556" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M500,285 H530 V300 H801" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="655" y="294" text-anchor="middle" font-size="12" fill="var(--muted)">phase 1: right after the reply (same service)</text>
+<path d="M760,205 H790" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M790,86 V272" fill="none" stroke="currentColor" stroke-width="1.6"  />
+<path d="M790,86 H816" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M790,148 H816" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M790,210 H816" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M790,272 H816" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M365,298 V376" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="373" y="345" text-anchor="start" font-size="12" fill="var(--muted)">SQL</text>
+<path d="M935,298 V376" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="943" y="345" text-anchor="start" font-size="12" fill="var(--muted)">SQL</text>
+<path d="M1050,86 H1096" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<path d="M500,148 H522 V10 H1080 V190 H1096" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)" />
+<text x="660" y="26" text-anchor="middle" font-size="12" fill="var(--muted)">MCP calls from web only</text>
+<rect x="20" y="70" width="160" height="95" rx="10" fill="var(--ui)" stroke="currentColor" stroke-width="1.3"/>
+<text x="100.0" y="93" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Browser</text>
+<text x="100.0" y="112" text-anchor="middle" font-size="12" fill="currentColor">chat UI · dashboard</text>
+<text x="100.0" y="127" text-anchor="middle" font-size="12" fill="currentColor">HttpOnly cookie</text>
+<rect x="20" y="330" width="160" height="95" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="100.0" y="353" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">GitHub Actions</text>
+<text x="100.0" y="372" text-anchor="middle" font-size="12" fill="currentColor">lint · boundaries · tests</text>
+<text x="100.0" y="387" text-anchor="middle" font-size="12" fill="currentColor">gitleaks · migrations</text>
+<rect x="230" y="60" width="270" height="52" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="365.0" y="83" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Chat API (streamed)</text>
+<text x="365.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">planner → tools → composer</text>
+<rect x="230" y="122" width="270" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="365.0" y="145" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Jobs gateway</text>
+<text x="365.0" y="164" text-anchor="middle" font-size="12" fill="currentColor">MCP allowlist · parser · breaker</text>
+<rect x="230" y="184" width="270" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="365.0" y="207" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">App + dashboard APIs</text>
+<text x="365.0" y="226" text-anchor="middle" font-size="12" fill="currentColor">login · feedback · reads core live</text>
+<rect x="230" y="246" width="270" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="365.0" y="269" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Outbox write</text>
+<text x="365.0" y="288" text-anchor="middle" font-size="12" fill="currentColor">message + event in one transaction</text>
+<rect x="560" y="150" width="200" height="110" rx="10" fill="var(--ext)" stroke="var(--green)" stroke-width="1.8"/>
+<text x="660.0" y="173" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Upstash QStash</text>
+<text x="660.0" y="192" text-anchor="middle" font-size="12" fill="currentColor">phase 2 only</text>
+<text x="660.0" y="207" text-anchor="middle" font-size="12" fill="currentColor">signed events · retries</text>
+<text x="660.0" y="222" text-anchor="middle" font-size="12" fill="currentColor">dead-letter queue</text>
+<rect x="820" y="60" width="230" height="52" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="935.0" y="83" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Sentiment worker</text>
+<text x="935.0" y="102" text-anchor="middle" font-size="12" fill="currentColor">3.1 Flash-Lite · AI evaluated</text>
+<rect x="820" y="122" width="230" height="52" rx="10" fill="var(--agent)" stroke="var(--brand)" stroke-width="2.2"/>
+<text x="935.0" y="145" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Summary + title worker</text>
+<text x="935.0" y="164" text-anchor="middle" font-size="12" fill="currentColor">rolling memory</text>
+<rect x="820" y="184" width="230" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="935.0" y="207" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Sweep</text>
+<text x="935.0" y="226" text-anchor="middle" font-size="12" fill="currentColor">catches anything missed</text>
+<rect x="820" y="246" width="230" height="52" rx="10" fill="var(--card)" stroke="currentColor" stroke-width="1.3"/>
+<text x="935.0" y="269" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">KB ingest job</text>
+<text x="935.0" y="288" text-anchor="middle" font-size="12" fill="currentColor">chunk · embed · index</text>
+<rect x="1100" y="40" width="125" height="90" rx="10" fill="var(--ext)" stroke="var(--green)" stroke-width="1.8"/>
+<text x="1162.5" y="63" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Gemini API</text>
+<text x="1162.5" y="82" text-anchor="middle" font-size="12" fill="currentColor">web + worker</text>
+<text x="1162.5" y="97" text-anchor="middle" font-size="12" fill="currentColor">pinned · fallbacks</text>
+<rect x="1100" y="145" width="125" height="90" rx="10" fill="var(--ext)" stroke="var(--green)" stroke-width="1.8"/>
+<text x="1162.5" y="168" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Alumnx MCP</text>
+<text x="1162.5" y="187" text-anchor="middle" font-size="12" fill="currentColor">2 search tools</text>
+<text x="1162.5" y="202" text-anchor="middle" font-size="12" fill="currentColor">web only</text>
+<rect x="1100" y="250" width="125" height="70" rx="10" fill="var(--store)" stroke="currentColor" stroke-width="1.3"/>
+<text x="1162.5" y="273" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Upstash Redis</text>
+<text x="1162.5" y="292" text-anchor="middle" font-size="12" fill="currentColor">web: limits · cache</text>
+<rect x="230" y="380" width="995" height="70" rx="10" fill="var(--store)" stroke="currentColor" stroke-width="1.3"/>
+<text x="727.5" y="403" text-anchor="middle" font-size="14" font-weight="700" fill="currentColor">Neon Postgres · Singapore</text>
+<text x="727.5" y="422" text-anchor="middle" font-size="12" fill="currentColor">raw (append-only events) → core (chats, usage, feedback; dashboard reads it live)  ·  kb (pgvector + full-text)  ·  mart views only if needed</text>
+</svg></div>
+<figcaption>Each service holds only its own keys: the MCP link exists only in web, and the queue signing keys only in the worker. The browser never sees any key.</figcaption>
+</figure>
+</div></section>
+
+<section class="band" id="reliability"><div class="in grid">
+<div>
+<h3>Reliability</h3>
+<ul>
+<li>Each user message is saved as <code>pending</code> before any model call, so no message is ever lost, and it can be retried.</li>
+<li>Every message has an id, so a retry is never processed twice.</li>
+<li>Timeouts on every call and 2 retries with random spacing.</li>
+<li>Fallback models when Gemini returns 429 or 5xx errors: 3.8 Flash to 3.6 Flash; 3.5 Flash-Lite and 3.1 Flash-Lite cover each other. Model names are pinned.</li>
+<li>Events are written in the same database transaction as the message (outbox), so none is lost even if the queue is down. Failed events go to a dead-letter queue.</li>
+<li>If the job portal fails repeatedly, the user still gets their profile and skill advice.</li>
+<li>Sentiment and summaries run after the reply is sent, and a sweep catches any that were missed.</li>
+<li>Every number, date and fee in an answer must appear in the cited sources, or the answer is retried once and then refused.</li>
+<li>The KB search starts at the same time as the planner, and time to first word is logged on every message.</li>
+</ul>
+</div>
+<div>
+<h3>Cost control</h3>
+<div class="big">9 stages</div>
+<p>planner · embed · answer · profile · rerank · sentiment · summary · title · eval</p>
+<ul>
+<li>Cost = input × price + (output + thinking) × price. Thinking tokens are counted because Flash used 80 of them to say "ok".</li>
+<li>Small models for small jobs, with thinking budgets set per stage.</li>
+<li>Repeated questions are answered from a cache.</li>
+<li>Daily budget per user, with rate limits per user and per IP.</li>
+</ul>
+</div>
+<div>
+<h3>Feedback and sentiment</h3>
+<ul>
+<li>😊 😐 😞 under every reply, stored as human feedback. "Not happy" can include a reason.</li>
+<li>The AI sentiment check runs on every user turn and is stored in a separate table, so human and AI data never mix.</li>
+<li>Combined satisfaction uses the human rating where there is one, and the AI's otherwise.</li>
+<li>The dashboard shows how often the AI agrees with users, as proof the AI check can be trusted.</li>
+</ul>
+</div>
+</div></section>
+
+<section class="band alt" id="security"><div class="in">
+<h2>Keys and resumes stay safe</h2>
+<table class="stack">
+<thead><tr><th>Risk</th><th>Control</th></tr></thead>
+<tbody>
+<tr><td>Leaked keys</td><td>Server-only environment variables, <code>.env*</code> kept out of Git, gitleaks scan in CI, and the video recorded in a clean browser</td></tr>
+<tr><td>Calling post_job</td><td>Tool allowlist that stops any other tool before a network call, plus a unit test</td></tr>
+<tr><td>Exposing resumes</td><td>Processed in memory, contact details removed, only the profile kept (with consent, deletable), nothing logged</td></tr>
+<tr><td>Malicious files</td><td>File type checked by bytes, size, page and unzip limits, parse timeout</td></tr>
+<tr><td>Prompt injection</td><td>KB, resume and job text passed as data blocks, outputs checked against schemas, tools allowlisted, grounding check</td></tr>
+<tr><td>Abuse or runaway cost</td><td>Rate limits, daily budgets, input length caps</td></tr>
+<tr><td>Session theft or seeing others' data</td><td>Hashed passwords, HttpOnly secure cookie, origin checks, security headers, every query filtered by user, admin-only dashboard</td></tr>
+</tbody>
+</table>
+</div></section>
+
+<section class="band" id="quality"><div class="in grid">
+<div>
+<h3>Answer quality eval</h3>
+<div class="big">30 questions</div>
+<p>24 the KB can answer and 6 it can't. Measures fact accuracy, correct refusals and whether citations are right, and compares our retrieval with putting the whole KB in every prompt.</p>
+</div>
+<div>
+<h3>Routing and job evals</h3>
+<p>40 labelled messages check the planner's category and tool choice. Two made-up resumes check job ranking: no job more than 2 years outside the candidate's range in the top 3.</p>
+</div>
+<div>
+<h3>Automated tests</h3>
+<p>Unit tests for the parsers, scoring, cost maths, tool guard and personal-data removal. A Playwright test runs the full flow on the live URL. GitHub Actions runs types, lint, tests and the secret scan on every push.</p>
+</div>
+</div></section>
+
+<footer class="band alt"><div class="in">Stack: Next.js 15 and TypeScript on Vercel · Vercel AI SDK with Gemini (3.1 Flash-Lite, 3.5 Flash-Lite, 3.8 Flash for re-ranking, embedding-2) · official MCP TypeScript SDK · Neon Postgres with pgvector · Upstash Redis and QStash · pnpm monorepo · Docker Compose for local dev · Drizzle · Zod · Recharts · Playwright.</div></footer>
+</body>
+</html>

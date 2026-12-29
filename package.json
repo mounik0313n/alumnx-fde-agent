@@ -12,7 +12,8 @@
     "eval:kb": "tsx --env-file=.env.local scripts/eval-kb.mts",
     "eval:jobs": "tsx --env-file=.env.local scripts/eval-jobs.mts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "check:agent": "tsx --env-file=.env.local scripts/check-agent.mts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

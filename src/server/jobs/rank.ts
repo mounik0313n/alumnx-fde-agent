@@ -25,6 +25,7 @@ export function normSkill(s: string): string {
 export function experienceFit(years: number, job: Pick<RawJob, "minYears" | "maxYears">): number {
   const { minYears: lo, maxYears: hi } = job;
   if (lo === undefined && hi === undefined) return 0.6;
+  if (years < 0) return 0.6; // unknown: a keyword search with no resume
   const below = lo !== undefined && years < lo ? lo - years : 0;
   const above = hi !== undefined && years > hi ? years - hi : 0;
   return Math.max(0, 1 - 0.25 * (below + above));

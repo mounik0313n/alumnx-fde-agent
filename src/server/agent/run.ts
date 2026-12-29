@@ -6,8 +6,7 @@ import { searchKb, kbChunks, type Hit } from "../kb";
 import { checkLimits } from "../limits";
 import { checkGrounding } from "./grounding";
 import {
-  PLANNER_SYSTEM, PLAN_SCHEMA, COMPOSER_SYSTEM, SMALL_TALK_REPLY, OUT_OF_SCOPE_REPLY, SAFE_REFUSAL,
-  isGreeting, type Plan,
+  PLANNER_SYSTEM, PLAN_SCHEMA, COMPOSER_SYSTEM, SAFE_REFUSAL, type Plan,
 } from "./prompts";
 import { findJobs } from "../jobs";
 import { extractResumeText, stripContactDetails, buildProfile } from "../jobs/resume";
@@ -24,8 +23,31 @@ const toStage = (u: Usage | StageUsage): StageUsage => ({
   stage: u.stage, model: u.model, inputTokens: u.inputTokens, outputTokens: u.outputTokens,
   thinkingTokens: u.thinkingTokens, costUsd: u.costUsd, latencyMs: u.latencyMs,
 });
-// Words that may need a tool other than the KB, or a follow-up rewrite: these go through the planner.
-const NEEDS_PLANNER = /\b(job|jobs|resume|cv|profile|skills?|role|roles|opening|vacanc|hiring|apply|match|that|this|it|they|those|above|previous|earlier|more)\b/i;
+
+/**
+ * Reads a model stream into a buffer in the background, so it can start before we know we need it
+ * and be replayed (or dropped) once the planner has decided.
+ */
+function buffered(s: { chunks: AsyncGenerator<string>; done: Promise<Usage> }) {
+  const buf: string[] = [];
+  let finished = false;
+  let error: unknown = null;
+  let wake: (() => void) | null = null;
+  const ping = () => { const w = wake; wake = null; w?.(); };
+  (async () => {
+    try { for await (const c of s.chunks) { buf.push(c); ping(); } } catch (e) { error = e; } finally { finished = true; ping(); }
+  })();
+  async function* drain(): AsyncGenerator<string> {
+    let i = 0;
+    for (;;) {
+      if (i < buf.length) { yield buf[i++]; continue; }
+      if (error) throw error;
+      if (finished) return;
+      await new Promise<void>((r) => { wake = r; });
+    }
+  }
+  return { chunks: drain(), done: s.done };
+}
 // The model sometimes writes s3.0-0 for s3-0.
 const normId = (i: string) => i.trim().toLowerCase().replace(/^(s\d)\.0-/, "$1-");
 const MARKER = /\s?\[((?:s[0-9a-z.]+-\d+)(?:\s*,\s*s[0-9a-z.]+-\d+)*)\]/gi;
@@ -66,102 +88,128 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   const ctx = { userId: session.userId, conversationId, messageId: assistantMessageId };
   const usages: StageUsage[] = [];
 
-  // Plan. Greetings skip the planner; the KB search starts at the same time as the planner (ADR-013).
-  let plan: Plan;
-  let speculative: Promise<Hit[]> | null = null;
-  if (isGreeting(message) && !input.file) {
-    plan = { category: "small_talk", standaloneQuery: message, steps: [] };
-  } else if (kbMode() === "whole" && !input.file && !NEEDS_PLANNER.test(message)) {
-    // Fast path (ADR-013): a plain question needs only the KB, which is already in the prompt.
-    // The question type is labelled after the reply, with the sentiment call.
-    plan = { category: "pending" as Plan["category"], standaloneQuery: message, steps: ["search_kb"] };
-  } else {
-    if (kbMode() === "hybrid") {
-      speculative = searchKb(message, ctx).then((r) => { usages.push(toStage(r.usage)); return r.hits; });
-      speculative.catch(() => {});
-    }
-    const history = past.slice(-4).map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n");
-    try {
-      const r = await generate<Plan>({
-        stage: "planner", model: models.fast(), system: PLANNER_SYSTEM, jsonSchema: PLAN_SCHEMA, temperature: 0,
-        contents: `attached=${Boolean(input.file)}\n<history>\n${history}\n</history>\nMessage: ${message}`, ctx, timeoutMs: 8000,
-      });
-      usages.push(toStage(r.usage));
-      plan = r.data;
-    } catch {
-      plan = { category: "programs_curriculum", standaloneQuery: message, steps: ["search_kb"] }; // safe default
-    }
-    if (input.file && !plan.steps.includes("analyse_resume")) plan.steps = ["analyse_resume", "find_jobs"];
+  // The composer's input: chat history plus whatever the tools returned.
+  const history: Content[] = past.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content.slice(0, 1500) }] }));
+  const composeInput = (o: { hits: Hit[]; profile: ResumeProfile | null; jobs: JobCard[]; jobsBlock: string; standalone?: string }): Content[] => {
+    const blocks = [
+      conv?.summary ? `<summary>${conv.summary}</summary>` : "",
+      o.hits.length ? `<kb>\n${o.hits.map((h) => `[${h.id}] ${h.section}\n${h.content}`).join("\n\n")}\n</kb>` : "<kb>(nothing retrieved)</kb>",
+      o.profile ? `<profile>${JSON.stringify(o.profile)}</profile>` : "",
+      o.jobsBlock,
+      `Question: ${message}${o.standalone && o.standalone !== message ? `\n(meaning: ${o.standalone})` : ""}`,
+    ].filter(Boolean).join("\n\n");
+    return [...history, { role: "user", parts: [{ text: blocks }] }];
+  };
+
+  // 1. The planning agent decides every route (ADR-016). To keep the first word fast, the composer starts
+  //    at the same moment with the whole KB, and its output is held until the plan arrives: used if the
+  //    plan needs only the KB (or is small talk / off-topic), cancelled if it needs other tools.
+  const allChunks = (): Hit[] => kbChunks().map((c) => ({ ...c, score: 1, vecSim: 1 }));
+  const specAbort = new AbortController();
+  let spec: ReturnType<typeof buffered> | null = null;
+  if (!input.file && kbMode() === "whole") {
+    spec = buffered(stream({
+      stage: "composer", model: models.chat(), system: COMPOSER_SYSTEM, temperature: 0.3, ctx, signal: specAbort.signal,
+      contents: composeInput({ hits: allChunks(), profile: null, jobs: [], jobsBlock: "" }),
+    }));
+  }
+  let speculativeSearch: Promise<Hit[]> | null = null;
+  if (kbMode() === "hybrid") {
+    speculativeSearch = searchKb(message, ctx).then((r) => { usages.push(toStage(r.usage)); return r.hits; });
+    speculativeSearch.catch(() => {});
   }
 
-  // Execute
+  let plan: Plan;
+  try {
+    const recent = past.slice(-4).map((m) => `${m.role}: ${m.content.slice(0, 400)}`).join("\n");
+    const r = await generate<Plan>({
+      stage: "planner", model: models.fast(), system: PLANNER_SYSTEM, jsonSchema: PLAN_SCHEMA, temperature: 0,
+      contents: `attached=${Boolean(input.file)}\n<history>\n${recent}\n</history>\nMessage: ${message}`, ctx, timeoutMs: 4000,
+    });
+    usages.push(toStage(r.usage));
+    plan = { ...r.data, jobQuery: r.data.jobQuery ?? "", steps: (r.data.steps ?? []).slice(0, 3) };
+  } catch {
+    // Planner unavailable: answer from the KB, or read the attached resume.
+    plan = { category: "programs_curriculum", standaloneQuery: message, jobQuery: "", steps: input.file ? ["analyse_resume", "find_jobs"] : ["search_kb"] };
+  }
+  // An attached file is always read, whatever the plan says.
+  if (input.file && !plan.steps.includes("analyse_resume")) plan.steps = ["analyse_resume", ...plan.steps.filter((x) => x !== "analyse_resume")].slice(0, 3) as Plan["steps"];
+  const needsTools = plan.steps.some((x) => x !== "search_kb");
+  if (spec && needsTools) { specAbort.abort(); spec = null; }
+
+  // 2. Run the tools the agent chose.
   let hits: Hit[] = [];
   let profile: ResumeProfile | null = null;
   let resumeText = "";
   let jobs: JobCard[] = [];
   let jobsNote = "";
-  for (const step of plan.steps.slice(0, 3)) {
-    if (step === "search_kb") {
-      yield { type: "status", text: "Searching the Knowledge Base" };
-      if (kbMode() === "whole") {
-        hits = kbChunks().map((c) => ({ ...c, score: 1, vecSim: 1 }));
-      } else {
-        hits = (await speculative) ?? [];
-        // Search again with the rewritten question only for follow-ups (when there is history).
-        if (past.length && plan.standaloneQuery && plan.standaloneQuery.toLowerCase() !== message.toLowerCase()) {
-          const r = await searchKb(plan.standaloneQuery, ctx);
-          usages.push(toStage(r.usage));
-          const seen = new Set(hits.map((h) => h.id));
-          hits = [...r.hits.filter((h) => !seen.has(h.id)), ...hits].slice(0, 6);
+  let jobsAsked = false;
+  if (spec) {
+    hits = allChunks();
+    if (plan.steps.includes("search_kb")) yield { type: "status", text: "Searching the Knowledge Base" };
+  } else {
+    for (const step of plan.steps) {
+      if (step === "search_kb") {
+        yield { type: "status", text: "Searching the Knowledge Base" };
+        if (kbMode() === "whole") {
+          hits = allChunks();
+        } else {
+          hits = (await speculativeSearch) ?? [];
+          if (past.length && plan.standaloneQuery && plan.standaloneQuery.toLowerCase() !== message.toLowerCase()) {
+            const r = await searchKb(plan.standaloneQuery, ctx);
+            usages.push(toStage(r.usage));
+            const seen = new Set(hits.map((h) => h.id));
+            hits = [...r.hits.filter((h) => !seen.has(h.id)), ...hits].slice(0, 6);
+          }
         }
+      } else if (step === "analyse_resume" && input.file) {
+        yield { type: "status", text: "Reading your resume" };
+        resumeText = stripContactDetails(await extractResumeText(input.file, ctx, usages));
+        const r = await buildProfile(resumeText, ctx);
+        usages.push(r.usage);
+        profile = r.profile;
+        if (input.saveProfile) {
+          await sql`insert into core.profiles (user_id, profile) values (${session.userId}, ${JSON.stringify(profile)})
+            on conflict (user_id) do update set profile = excluded.profile, updated_at = now()`;
+        }
+      } else if (step === "get_profile") {
+        const rows = (await sql`select profile from core.profiles where user_id = ${session.userId}`) as { profile: ResumeProfile }[];
+        profile = rows[0]?.profile ?? null;
+      } else if (step === "recall_jobs") {
+        jobsAsked = true;
+        const rows = (await sql`select jobs from core.messages where conversation_id = ${conversationId}
+          and role = 'assistant' and jobs is not null order by created_at desc limit 1`) as { jobs: JobCard[] }[];
+        jobs = rows[0]?.jobs ?? [];
+        if (!jobs.length) jobsNote = "No jobs were shown earlier in this chat.";
+      } else if (step === "find_jobs") {
+        jobsAsked = true;
+        if (!profile && !plan.jobQuery.trim()) continue; // the composer asks for a resume or a keyword
+        yield { type: "status", text: plan.jobQuery ? `Searching Alumnx jobs for "${plan.jobQuery}"` : "Finding and ranking jobs on Alumnx" };
+        const r = await findJobs(profile, resumeText || profile?.summary || "", ctx, plan.jobQuery);
+        usages.push(...r.usages);
+        jobs = r.jobs;
+        jobsNote = r.note ?? "";
+        yield { type: "jobs", jobs, profile: profile ?? undefined };
       }
-    } else if (step === "analyse_resume" && input.file) {
-      yield { type: "status", text: "Reading your resume" };
-      resumeText = stripContactDetails(await extractResumeText(input.file));
-      const r = await buildProfile(resumeText, ctx);
-      usages.push(r.usage);
-      profile = r.profile;
-      if (input.saveProfile) {
-        await sql`insert into core.profiles (user_id, profile) values (${session.userId}, ${JSON.stringify(profile)})
-          on conflict (user_id) do update set profile = excluded.profile, updated_at = now()`;
-      }
-    } else if (step === "get_profile") {
-      const rows = (await sql`select profile from core.profiles where user_id = ${session.userId}`) as { profile: ResumeProfile }[];
-      profile = rows[0]?.profile ?? null;
-    } else if (step === "find_jobs" && profile) {
-      yield { type: "status", text: "Finding and ranking jobs on Alumnx" };
-      const r = await findJobs(profile, resumeText || profile.summary, ctx);
-      usages.push(...r.usages);
-      jobs = r.jobs;
-      jobsNote = r.note ?? "";
-      yield { type: "jobs", jobs, profile };
     }
   }
 
-  // Compose
+  // 3. Compose and stream the reply.
   let answer = "";
   let ttfwMs = 0;
   const cited = new Set<string>();
   const usesKb = hits.length > 0;
-  if (plan.category === "small_talk" || plan.category === "out_of_scope") {
-    answer = plan.category === "small_talk" ? SMALL_TALK_REPLY : OUT_OF_SCOPE_REPLY;
-    ttfwMs = Date.now() - t0;
-    yield { type: "delta", text: answer };
-  } else {
-    const blocks = [
-      conv?.summary ? `<summary>${conv.summary}</summary>` : "",
-      usesKb ? `<kb>\n${hits.map((h) => `[${h.id}] ${h.section}\n${h.content}`).join("\n\n")}\n</kb>` : "<kb>(nothing retrieved)</kb>",
-      profile ? `<profile>${JSON.stringify(profile)}</profile>` : "",
-      plan.steps.includes("find_jobs")
-        ? `<jobs>${profile ? JSON.stringify(jobs.map(({ title, company, location, score, stretch, why, missingSkills }) => ({ title, company, location, score, stretch, why, missingSkills }))) : "(no resume yet: ask the user to attach a PDF or Word resume)"}${jobsNote ? `\nnote: ${jobsNote}` : ""}</jobs>`
-        : "",
-      `Question: ${message}${plan.standaloneQuery !== message ? `\n(meaning: ${plan.standaloneQuery})` : ""}`,
-    ].filter(Boolean).join("\n\n");
-    const contents: Content[] = [
-      ...past.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content.slice(0, 1500) }] })),
-      { role: "user", parts: [{ text: blocks }] },
-    ];
-    const s = stream({ stage: "composer", model: models.chat(), system: COMPOSER_SYSTEM, contents, temperature: 0.3, ctx });
+  {
+    const jobsBlock = !jobsAsked ? "" : `<jobs>${
+      jobs.length ? JSON.stringify(jobs.map(({ title, company, location, experience, score, stretch, why, matchedSkills, missingSkills }) =>
+        ({ title, company, location, experience, score, stretch, why, matchedSkills, missingSkills })))
+      : !profile && !plan.jobQuery ? "(no resume yet: ask the user to attach a PDF or Word resume, or name a role or skill)"
+      : "(no matching jobs found)"
+    }${plan.jobQuery ? `\nsearched for: ${plan.jobQuery}` : ""}${jobsNote ? `\nnote: ${jobsNote}` : ""}</jobs>`;
+    const s = spec ?? stream({
+      stage: "composer", model: models.chat(), system: COMPOSER_SYSTEM, temperature: 0.3, ctx,
+      contents: composeInput({ hits, profile, jobs, jobsBlock, standalone: plan.standaloneQuery }),
+    });
     let pending = "";
     const emit = (final: boolean) => {
       // Hold back a possibly unfinished [marker], strip complete ones, collect their ids.
@@ -169,7 +217,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
       let out = pending.slice(0, cut);
       pending = pending.slice(cut);
       out = out.replace(MARKER, (_, ids: string) => { ids.split(",").forEach((i) => cited.add(normId(i))); return ""; });
-      return out.replace(/\s+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1");
+      return out.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1");
     };
     for await (const piece of s.chunks) {
       answer += piece;
@@ -232,7 +280,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   await userSaved;
   await sql.transaction([
     sql`insert into core.messages (id, conversation_id, role, content, category, citations, jobs, meta)
-      values (${assistantMessageId}, ${conversationId}, 'assistant', ${display}, ${plan.category === ("pending" as string) ? null : plan.category},
+      values (${assistantMessageId}, ${conversationId}, 'assistant', ${display}, ${plan.category},
       ${JSON.stringify(citations)}, ${jobs.length ? JSON.stringify(jobs) : null}, ${JSON.stringify(meta)})`,
     sql`update core.conversations set updated_at = now() where id = ${conversationId}`,
     sql`insert into raw.events (type, payload) values ('message.created', ${JSON.stringify({ conversationId, userMessageId, assistantMessageId, turn })})`,

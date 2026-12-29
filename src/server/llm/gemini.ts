@@ -23,7 +23,7 @@ const attempts = (m: string) => [m, m, FALLBACK[m]].filter(Boolean) as string[];
 
 export type Stage =
   | "planner" | "composer" | "composer_retry" | "resume_profile" | "job_rerank"
-  | "sentiment" | "summary" | "embed_query" | "embed_kb" | "eval";
+  | "sentiment" | "summary" | "embed_query" | "embed_kb" | "eval" | "resume_ocr";
 
 export type UsageCtx = { userId?: string; conversationId?: string; messageId?: string };
 
@@ -74,6 +74,8 @@ type GenArgs = {
   maxOutputTokens?: number;
   timeoutMs?: number;
   ctx?: UsageCtx;
+  /** Cancels the call (stream only): no retry, no fallback. */
+  signal?: AbortSignal;
 };
 
 // Gemini 3.1 Flash Lite accepts thinkingBudget 0; 3.5 Flash Lite rejects it and needs thinkingLevel MINIMAL.
@@ -141,6 +143,9 @@ export function stream(a: GenArgs) {
       const total = setTimeout(() => ac.abort(new Error("timeout")), a.timeoutMs ?? 30_000);
       // An overloaded model can hang for a minute: if no first token within 7 s, move to the fallback.
       const first = setTimeout(() => ac.abort(new Error("first token timeout")), 7_000);
+      const cancel = () => ac.abort(new Error("cancelled"));
+      if (a.signal?.aborted) cancel();
+      a.signal?.addEventListener("abort", cancel, { once: true });
       try {
         const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, model, ac.signal) });
         let m: Record<string, number | undefined> = {};
@@ -163,7 +168,7 @@ export function stream(a: GenArgs) {
         await logUsage({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0,
           latencyMs: Date.now() - t0, ok: false }, a.ctx ?? {});
         clearTimeout(total); clearTimeout(first);
-        if (yielded || !retryable(e)) break; // never restart a half-sent answer
+        if (a.signal?.aborted || yielded || !retryable(e)) break; // cancelled, or never restart a half-sent answer
       }
     }
     rejectDone(lastErr);

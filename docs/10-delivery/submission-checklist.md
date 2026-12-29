@@ -3,7 +3,7 @@
 ## A. Architecture form: due Fri 2 Jan (aim for Wed 30 Dec)
 
 - [ ] Form: https://forms.gle/6LDgVJLk9NKWiH869
-- [ ] Attach: screenshots of the three diagrams from `docs/03-architecture/diagrams/architecture.html`. Open it in a browser at full width and screenshot each figure. Add the private artifact link only if you've shared it from claude.ai.
+- [ ] Attach: screenshots of the three diagrams from `docs/03-architecture/diagrams/architecture.html`. Open it in a browser at full width and screenshot each figure.
 - [ ] One-paragraph summary: use the top paragraph of the diagram page.
 - [ ] Screenshot the confirmation → save to `docs/10-delivery/confirmations/`.
 

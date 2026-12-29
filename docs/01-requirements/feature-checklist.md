@@ -76,7 +76,7 @@ Deadline: **3 Jan 2027, 23:59:59 IST**. The architecture form is due **2 Jan**; 
 | LLM | **Gemini**, one pinned model per stage: `gemini-3.1-flash-lite` (planner, sentiment, summaries), `gemini-3.5-flash-lite` (answers, profiles), `gemini-3.8-flash` (job re-rank only). See [ADR-006](../03-architecture/decisions/ADR-006-models.md). | Alumnx provides Gemini credits. Cheap models for cheap jobs keeps costs down. Model names are env vars; confirm current names and prices on ai.google.dev. |
 | Embeddings | Gemini embedding model | Same provider and the same key. |
 | DB | **Postgres (Neon)** + pgvector + Drizzle ORM | Chats, usage records and the KB index in one place. SQL makes the dashboard easy. |
-| MCP | `@modelcontextprotocol/sdk` client (Streamable HTTP) | The official SDK. Our code calls the portal directly, not through Claude, as the guide requires. |
+| MCP | `@modelcontextprotocol/sdk` client (Streamable HTTP) | The official SDK. Our code calls the portal directly, not through a chat app's built-in connector, as the guide requires. |
 | Resume parsing | `unpdf` (PDF) and `mammoth` (DOCX) | Text is extracted locally. This is cheaper than sending the file to the model and works for DOCX too. |
 | Charts | Recharts | Standard charting library for React. |
 | Auth | Username/password, bcrypt, signed httpOnly cookie | Simple, with no third-party sign-in needed. |

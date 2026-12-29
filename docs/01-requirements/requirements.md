@@ -50,7 +50,7 @@ Every requirement has an ID, so the build plan, tests and the submission checkli
 |---|---|---|---|
 | JOB-01 | Upload a resume as **PDF or Word, inside the chat** | P0 | PDF and DOCX both work. A `.doc` file gets a clear message. |
 | JOB-02 | **Analyse the resume** for skills, experience and qualifications | P0 | The profile is shown to the user |
-| JOB-03 | Get relevant jobs from the **Alumnx Jobs portal through MCP**, called from **our own agent**, not through Claude | P0 | Logged calls to `search_jobs_by_resume` and `search_jobs_by_keyword` |
+| JOB-03 | Get relevant jobs from the **Alumnx Jobs portal through MCP**, called from **our own agent**, not through a chat app's connector | P0 | Logged calls to `search_jobs_by_resume` and `search_jobs_by_keyword` |
 | JOB-04 | **Show the recommended jobs with the link the portal returned** | P0 | Each card's link opens alumnx.com/jobs/<id> |
 | JOB-05 | **Our own filtering and ranking.** Showing the portal's results unchanged gets only basic marks. | P0 (scored) | Rule scores and Gemini re-rank. No job ≥ 2 years outside the candidate's range in the top 3. |
 | JOB-06 | Keyword search works, e.g. "find React jobs" | P0 | Comes from the MCP guide's checklist |

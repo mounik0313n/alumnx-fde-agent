@@ -22,3 +22,6 @@ npm-debug.log*
 # local test leftovers
 *.tmp
 *.log
+
+# local editor and agent settings
+.claude/

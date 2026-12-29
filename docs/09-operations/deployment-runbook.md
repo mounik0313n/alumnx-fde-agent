@@ -12,7 +12,7 @@
 
 ## 2. One-time setup checklist
 
-**Who does what.** These steps need *your* sign-in or consent: Upstash, Vercel, GitHub repo creation, billing, rotating the Gemini key. Claude can drive the browser once you're signed in, but you click any consent, terms or billing screen yourself.
+**Who does what.** These steps need *your* sign-in or consent: Upstash, Vercel, GitHub repo creation, billing, rotating the Gemini key. Automation can drive the browser once you're signed in, but you click any consent, terms or billing screen yourself.
 
 1. [ ] **Upstash:** console.upstash.com → Create database → name `alumnx-assistant`, region **AWS ap-southeast-1 (Singapore)** if it's offered, otherwise the nearest → copy the REST URL and token into `.env.local`.
 2. [ ] **Neon branches:** create branch `dev` from `main`. Local dev uses the `dev` connection string.

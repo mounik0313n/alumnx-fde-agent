@@ -53,4 +53,3 @@ Upload these, in this order, from `docs/10-delivery/flowchart-images/`:
 4. `04-deployment-decoupled.png`: where it runs (two services, event bus, data layers).
 5. `05-agent-components.png` (optional): the agent's parts in one view.
 
-Interactive version (private to you until you share it from claude.ai): https://claude.ai/artifact/MoJJHC3zEbwcxeWJcUKW8u

@@ -15,7 +15,7 @@ on:
         description: Base URL to test
         default: https://alumnx-fde-agent.vercel.app
   schedule:
-    - cron: "30 3 * * *" # 09:00 IST
+    - cron: "30 8 * * *" # 14:00 IST, just after the Gemini free-tier daily reset (08:00 UTC)
 permissions:
   contents: read
 concurrency:

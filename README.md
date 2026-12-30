@@ -406,7 +406,7 @@ assets/flows/     the five architecture diagrams
 | Limit | Status |
 |---|---|
 | **Gemini free tier: 15 requests a minute and 500 a day per model, shared by all users** | **Open, the biggest risk.** A KB question uses 3 Flash-Lite calls (2 agent calls and the worker), so about 5 messages a minute and roughly 150 a day; after that users get a "busy" message. Fix: the billed key from Alumnx (about ₹0.10 a KB question). |
-| First word takes about 5 to 7 s on a KB question (p50 6.5 s in the KB eval) | Open, the cost of retrieval as a tool: the agent call that picks the tool and the call that answers run one after the other. Greetings answer in about 1 s. |
+| A KB answer waits for two model calls in a row | The cost of retrieval as a tool: the call that picks the tool and the call that answers run one after the other. On production the first word comes in about 2 s (greetings under 1 s); on the free tier it rises when the per-minute limit is near. |
 | Jobs found only by keyword search show "Company not listed" | Open: the portal's keyword tool returns no company name. Resume searches usually do. |
 | Ranking weights are reasoned, not tuned on labelled data | Open, deliberate: no labelled matches exist. Tested on fictional resumes (`npm run eval:jobs`); Gemini writes the reasoning. |
 | Admin sample button is open to anyone with the link | Deliberate for judging; see Security. Set `DEMO_ADMIN_BUTTON=false` to remove it. |

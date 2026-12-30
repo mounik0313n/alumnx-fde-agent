@@ -318,7 +318,7 @@ function Overview({ d, range, now }: { d: DashboardData; range: Range; now: numb
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
           <div><dt className="text-xs text-muted">First word p50</dt><dd className="text-xl font-medium tabular-nums">{fmtMs(k.p50TtfwMs)}</dd></div>
           <div><dt className="text-xs text-muted">First word p95</dt><dd className="text-xl font-medium tabular-nums">{fmtMs(k.p95TtfwMs)}</dd></div>
-          <div><dt className="text-xs text-muted">Planner fallbacks</dt><dd className="text-xl font-medium tabular-nums">{d.ops.fallbackRate === null ? "–" : `${Math.round(d.ops.fallbackRate * 100)}%`}</dd></div>
+          <div><dt className="text-xs text-muted">Declined, unverified</dt><dd className="text-xl font-medium tabular-nums">{d.ops.refusedRate === null ? "–" : `${Math.round(d.ops.refusedRate * 100)}%`}</dd></div>
           <div><dt className="text-xs text-muted">Background jobs</dt><dd className="text-xl font-medium tabular-nums">{d.ops.worker.pending} <span className="text-sm text-muted">queued</span>{d.ops.worker.failed > 0 && <span className="text-sm text-red-500"> · {d.ops.worker.failed} failed</span>}</dd></div>
         </dl>
         <p className="mt-3 text-[11px] text-muted">Updated {relTime(d.generatedAt, now || Date.parse(d.generatedAt))}</p>
@@ -390,10 +390,9 @@ function Behaviour({ d, range }: { d: DashboardData; range: Range }) {
         <p className="mt-2 text-sm text-app/60">left after one answer · avg {b.depth.avgTurns === null ? "–" : b.depth.avgTurns.toFixed(1)} questions per chat</p>
       </Tile>
       <Tile title="Engagement" className="md:col-span-2 lg:col-span-8">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <div><p className="text-xs text-muted">Returning users</p><p className="display mt-1 text-3xl font-medium">{b.users.total ? `${pct(b.users.returning, b.users.total)}%` : "–"}</p><p className="text-xs text-muted">{b.users.returning} of {b.users.total} came back another day</p></div>
           <div><p className="text-xs text-muted">Rate their answers</p><p className="display mt-1 text-3xl font-medium">{b.ratingRate === null ? "–" : `${Math.round(b.ratingRate * 100)}%`}</p><p className="text-xs text-muted">of answers get a rating</p></div>
-          <div><p className="text-xs text-muted">Use suggestions</p><p className="display mt-1 text-3xl font-medium">{b.followUps.userMessages ? `${pct(b.followUps.used, b.followUps.userMessages)}%` : "–"}</p><p className="text-xs text-muted">{b.followUps.used} follow-up chips clicked</p></div>
           <div><p className="text-xs text-muted">Resume uploads</p><p className="display mt-1 text-3xl font-medium">{fmtInt(b.funnel.uploads)}</p><p className="text-xs text-muted">in this range</p></div>
         </div>
         <div className="mt-5">
@@ -506,7 +505,7 @@ function Quality({ d, now }: { d: DashboardData; now: number }) {
 function Agent({ d }: { d: DashboardData }) {
   return (
     <div className="grid grid-flow-row-dense gap-3 md:grid-cols-2 lg:grid-cols-12">
-      <Tile title="Routes the planner chose" hint="count · avg time" className="md:col-span-2 lg:col-span-7">
+      <Tile title="Tools the agent called" hint="count · avg time" className="md:col-span-2 lg:col-span-7">
         <Bars rows={d.routes.map((r) => ({ label: r.route.replace(/_/g, " "), value: r.count, note: fmtMs(r.avgMs) }))} />
       </Tile>
       <Tile title="Guardrails fired" className="lg:col-span-5">
@@ -517,8 +516,8 @@ function Agent({ d }: { d: DashboardData }) {
       </Tile>
       <Tile title="Reliability" className="lg:col-span-5">
         <div className="space-y-4">
-          <Ring value={Math.round((d.ops.fallbackRate ?? 0) * 100)} max={d.ops.fallbackRate === null ? null : 100} size={78}
-            label="Planner fallbacks" sub="the planner model failed or ran out of quota, so a plain KB answer was given" />
+          <Ring value={Math.round((d.ops.refusedRate ?? 0) * 100)} max={d.ops.refusedRate === null ? null : 100} size={78}
+            label="Declined, unverified" sub="answers the fact check could not verify, replaced by the support@alumnx.com reply" />
           <Ring value={d.kpis.groundingFailures} max={d.kpis.answers || null} size={78}
             label="Facts rewritten" sub={`${fmtInt(d.kpis.groundingFailures)} of ${fmtInt(d.kpis.answers)} answers failed the first fact check`} />
         </div>

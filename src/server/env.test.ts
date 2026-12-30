@@ -15,7 +15,7 @@ describe("checkEnv", () => {
     expect(r.problems.join(" ")).not.toContain("mysql://nope");
   });
   it("warns (does not stop) on bad optional switches and budgets", () => {
-    const r = checkEnv({ ...good, KB_MODE: "fast", DAILY_BUDGET_USD: "-1" });
+    const r = checkEnv({ ...good, JOBS_ENABLED: "maybe", DAILY_BUDGET_USD: "-1" });
     expect(r.problems).toEqual([]);
     expect(r.warnings.length).toBe(2);
   });

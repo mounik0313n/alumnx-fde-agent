@@ -14,7 +14,6 @@ export const envSchema = z.object({
   GLOBAL_DAILY_BUDGET_USD: optionalNumber,
   GEMINI_RPD: optionalNumber,
   GEMINI_RPM: optionalNumber,
-  KB_MODE: z.enum(["whole", "hybrid"]).optional(),
   JOBS_ENABLED: z.enum(["true", "false"]).optional(),
   // Upstash: optional. Missing = Postgres limits/cache and in-process background work.
   UPSTASH_REDIS_REST_URL: z.url().optional(),

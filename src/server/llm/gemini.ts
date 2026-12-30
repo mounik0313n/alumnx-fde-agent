@@ -1,45 +1,21 @@
-import { GoogleGenAI, type Content } from "@google/genai";
+import { GoogleGenAI, FunctionCallingConfigMode, type Content, type FunctionCall, type Part } from "@google/genai";
 import { addSpend } from "../limits";
 import { sql } from "../db";
 
 // Price per 1M tokens in USD (input, output). Thinking tokens are billed as output.
-// gemini-3.8-flash uses the price that applies from 1 Jan 2027.
+// One chat model for every step (planning a tool call, answering, resume profile, job re-rank, sentiment, summary).
+export const CHAT_MODEL = "gemini-3.1-flash-lite";
+export const EMBED_MODEL = "gemini-embedding-2";
 export const PRICES: Record<string, [number, number]> = {
-  "gemini-3.1-flash-lite": [0.25, 1.5],
-  "gemini-3.5-flash-lite": [0.3, 2.5],
-  "gemini-3.8-flash": [1.5, 7.5],
-  "gemini-3.6-flash": [1.5, 7.5],
-  "gemini-embedding-2": [0.15, 0],
+  [CHAT_MODEL]: [0.25, 1.5],
+  [EMBED_MODEL]: [0.15, 0],
 };
 
-// If a model is rate limited or failing, try its stand-in once.
-const FALLBACK: Record<string, string> = {
-  "gemini-3.8-flash": "gemini-3.6-flash",
-  "gemini-3.5-flash-lite": "gemini-3.1-flash-lite",
-  "gemini-3.1-flash-lite": "gemini-3.5-flash-lite",
-};
-
-/** Per-minute quota exceeded (429): retrying the same model immediately is pointless. */
+/** Quota exceeded (429): retrying the same call at once is pointless. */
 const quotaHit = (e: unknown) => /429|RESOURCE_EXHAUSTED/.test(String((e as Error)?.message ?? e));
 
-/**
- * Quota cool-down: after a 429 a model is skipped for a while (60 s for a per-minute limit, 15 minutes for the
- * free tier's daily limit), so each call goes straight to the stand-in instead of wasting a request and ~0.3 s.
- */
-const cooldown = new Map<string, number>();
-function noteQuota(model: string, e: unknown) {
-  if (!quotaHit(e)) return;
-  const daily = /per.?day|requests_per_day|free_tier_requests/i.test(String((e as Error)?.message ?? e));
-  cooldown.set(model, Date.now() + (daily ? 15 * 60_000 : 60_000));
-}
-const cooling = (m: string) => (cooldown.get(m) ?? 0) > Date.now();
-
-/** Same model twice (Gemini 503s are often momentary), then its stand-in. A cooling model goes straight to the stand-in. */
-const attempts = (m: string) =>
-  (cooling(m) && FALLBACK[m] ? [FALLBACK[m]] : [m, m, FALLBACK[m]]).filter(Boolean) as string[];
-
 export type Stage =
-  | "planner" | "composer" | "composer_retry" | "resume_profile" | "job_rerank"
+  | "agent" | "agent_retry" | "resume_profile" | "job_rerank"
   | "sentiment" | "summary" | "embed_query" | "embed_kb" | "eval" | "resume_ocr";
 
 export type UsageCtx = { userId?: string; conversationId?: string; messageId?: string };
@@ -52,12 +28,7 @@ export type Usage = {
 let client: GoogleGenAI | null = null;
 const ai = () => (client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! }));
 
-export const models = {
-  chat: () => process.env.GEMINI_CHAT_MODEL ?? "gemini-3.1-flash-lite",
-  fast: () => process.env.GEMINI_FAST_MODEL ?? "gemini-3.1-flash-lite",
-  reasoning: () => process.env.GEMINI_REASONING_MODEL ?? "gemini-3.8-flash",
-  embed: () => process.env.GEMINI_EMBED_MODEL ?? "gemini-embedding-2",
-};
+export const models = { chat: () => CHAT_MODEL, embed: () => EMBED_MODEL };
 
 export function cost(model: string, input: number, output: number, thinking: number) {
   const [pi, po] = PRICES[model] ?? [0, 0];
@@ -92,102 +63,113 @@ type GenArgs = {
   maxOutputTokens?: number;
   timeoutMs?: number;
   ctx?: UsageCtx;
-  /** Cancels the call (stream only): no retry, no fallback. */
+  /** Function declarations the model may call (agent calls only). */
+  tools?: object[];
+  /** Force a call to one of these tools on this turn (e.g. a resume was attached). */
+  forceTools?: string[];
+  /** Cancels the call (stream only): no retry. */
   signal?: AbortSignal;
 };
 
-// Gemini 3.1 Flash Lite accepts thinkingBudget 0; 3.5 Flash Lite rejects it and needs thinkingLevel MINIMAL.
-function thinking(model: string, budget?: number) {
-  if (budget) return { thinkingBudget: budget };
-  return model.includes("3.1") ? { thinkingBudget: 0 } : { thinkingLevel: "MINIMAL" as never };
-}
-
-function config(a: GenArgs, model: string, signal: AbortSignal) {
+function config(a: GenArgs, signal: AbortSignal) {
   return {
     systemInstruction: a.system,
     temperature: a.temperature ?? 0.2,
     maxOutputTokens: a.maxOutputTokens,
-    thinkingConfig: thinking(model, a.thinkingBudget),
+    thinkingConfig: { thinkingBudget: a.thinkingBudget ?? 0 }, // no thinking: cheapest and fastest
     ...(a.jsonSchema ? { responseMimeType: "application/json", responseJsonSchema: a.jsonSchema } : {}),
+    ...(a.tools?.length ? {
+      tools: [{ functionDeclarations: a.tools as never }],
+      toolConfig: { functionCallingConfig: a.forceTools?.length
+        ? { mode: FunctionCallingConfigMode.ANY, allowedFunctionNames: a.forceTools }
+        : { mode: FunctionCallingConfigMode.AUTO } },
+    } : {}),
     abortSignal: signal,
   };
 }
 
-/** One model call with timeout, one fallback, and a usage row. */
+const usageOf = (a: GenArgs, model: string, m: Record<string, number | undefined>, t0: number): Usage => {
+  const u: Usage = {
+    stage: a.stage, model, inputTokens: m.promptTokenCount ?? 0, outputTokens: m.candidatesTokenCount ?? 0,
+    thinkingTokens: m.thoughtsTokenCount ?? 0, costUsd: 0, latencyMs: Date.now() - t0, ok: true,
+  };
+  u.costUsd = cost(model, u.inputTokens, u.outputTokens, u.thinkingTokens);
+  return u;
+};
+const failed = (a: GenArgs, model: string, t0: number): Usage =>
+  ({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0, latencyMs: Date.now() - t0, ok: false });
+
+/** One model call with a timeout and one retry on the same model (not on a quota error), and a usage row. */
 export async function generate<T = string>(a: GenArgs): Promise<{ text: string; data: T; usage: Usage }> {
-  const tryModels = attempts(a.model);
+  const model = a.model;
   let lastErr: unknown;
-  for (const [i, model] of tryModels.entries()) {
-    if (i === 1) { if (quotaHit(lastErr)) continue; await new Promise((r) => setTimeout(r, 700)); } // a quota error won't clear in 0.7 s: go to the stand-in model
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
     const t0 = Date.now();
-    // The stand-in is slower (about 5 s on the free tier): give it extra time rather than fail the step.
-    const signal = AbortSignal.timeout(model === a.model ? (a.timeoutMs ?? 20_000) : Math.max(a.timeoutMs ?? 20_000, 12_000));
     try {
-      const r = await ai().models.generateContent({ model, contents: a.contents, config: config(a, model, signal) });
-      const m = r.usageMetadata ?? {};
-      const usage: Usage = {
-        stage: a.stage, model, inputTokens: m.promptTokenCount ?? 0, outputTokens: m.candidatesTokenCount ?? 0,
-        thinkingTokens: m.thoughtsTokenCount ?? 0, costUsd: 0, latencyMs: Date.now() - t0, ok: true,
-      };
-      usage.costUsd = cost(model, usage.inputTokens, usage.outputTokens, usage.thinkingTokens);
+      const r = await ai().models.generateContent({ model, contents: a.contents, config: config(a, AbortSignal.timeout(a.timeoutMs ?? 20_000)) });
+      const usage = usageOf(a, model, (r.usageMetadata ?? {}) as Record<string, number>, t0);
       await logUsage(usage, a.ctx ?? {});
       const text = r.text ?? "";
-      const data = (a.jsonSchema ? JSON.parse(text) : text) as T;
-      return { text, data, usage };
+      return { text, data: (a.jsonSchema ? JSON.parse(text) : text) as T, usage };
     } catch (e) {
       lastErr = e;
-      noteQuota(model, e);
-      await logUsage({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0,
-        latencyMs: Date.now() - t0, ok: false }, a.ctx ?? {});
+      await logUsage(failed(a, model, t0), a.ctx ?? {});
       if (!retryable(e) && !(e instanceof SyntaxError)) break;
     }
   }
   throw lastErr;
 }
 
-/** Streamed call. Yields text pieces; `done` resolves with usage after the stream ends. */
+/** What one agent turn produced: the text it streamed, any tool calls, and the model's content to put back in history. */
+export type AgentTurn = { usage: Usage; functionCalls: FunctionCall[]; content: Content };
+
+/**
+ * Streamed call. Yields text pieces as they arrive; `done` resolves with usage, the tool calls the model made
+ * (if any) and the model's own content (kept verbatim, with any thought signatures, for the next turn).
+ * One retry on the same model if it fails before sending anything.
+ */
 export function stream(a: GenArgs) {
-  let resolveDone!: (u: Usage) => void;
+  let resolveDone!: (t: AgentTurn) => void;
   let rejectDone!: (e: unknown) => void;
-  const done = new Promise<Usage>((res, rej) => { resolveDone = res; rejectDone = rej; });
+  const done = new Promise<AgentTurn>((res, rej) => { resolveDone = res; rejectDone = rej; });
   done.catch(() => {});
 
   async function* run(): AsyncGenerator<string> {
-    const tryModels = attempts(a.model);
+    const model = a.model;
     let lastErr: unknown;
-    for (const [i, model] of tryModels.entries()) {
-      if (i === 1) { if (quotaHit(lastErr)) continue; await new Promise((r) => setTimeout(r, 700)); }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
       const t0 = Date.now();
       let yielded = false;
       const ac = new AbortController();
       const total = setTimeout(() => ac.abort(new Error("timeout")), a.timeoutMs ?? 30_000);
-      // An overloaded model can hang for a minute: if no first token within 7 s, move to the fallback.
-      const first = setTimeout(() => ac.abort(new Error("first token timeout")), model === a.model ? 7_000 : 12_000);
+      const first = setTimeout(() => ac.abort(new Error("first token timeout")), 10_000); // a hung call: retry it
       const cancel = () => ac.abort(new Error("cancelled"));
       if (a.signal?.aborted) cancel();
       a.signal?.addEventListener("abort", cancel, { once: true });
       try {
-        const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, model, ac.signal) });
+        const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, ac.signal) });
         let m: Record<string, number | undefined> = {};
+        const parts: Part[] = [];
+        const calls: FunctionCall[] = [];
         for await (const chunk of it) {
+          clearTimeout(first);
           if (chunk.usageMetadata) m = chunk.usageMetadata as typeof m;
-          const t = chunk.text;
-          if (t) { if (!yielded) clearTimeout(first); yielded = true; yield t; }
+          for (const p of chunk.candidates?.[0]?.content?.parts ?? []) {
+            parts.push(p);
+            if (p.functionCall) calls.push(p.functionCall);
+            if (p.text && !p.thought) { yielded = true; yield p.text; }
+          }
         }
         clearTimeout(total);
-        const usage: Usage = {
-          stage: a.stage, model, inputTokens: m.promptTokenCount ?? 0, outputTokens: m.candidatesTokenCount ?? 0,
-          thinkingTokens: m.thoughtsTokenCount ?? 0, costUsd: 0, latencyMs: Date.now() - t0, ok: true,
-        };
-        usage.costUsd = cost(model, usage.inputTokens, usage.outputTokens, usage.thinkingTokens);
+        const usage = usageOf(a, model, m, t0);
         await logUsage(usage, a.ctx ?? {});
-        resolveDone(usage);
+        resolveDone({ usage, functionCalls: calls, content: { role: "model", parts } });
         return;
       } catch (e) {
         lastErr = e;
-        noteQuota(model, e);
-        await logUsage({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0,
-          latencyMs: Date.now() - t0, ok: false }, a.ctx ?? {});
+        await logUsage(failed(a, model, t0), a.ctx ?? {});
         clearTimeout(total); clearTimeout(first);
         if (a.signal?.aborted || yielded || !retryable(e)) break; // cancelled, or never restart a half-sent answer
       }

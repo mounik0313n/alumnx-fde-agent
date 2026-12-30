@@ -50,7 +50,7 @@ export type DashboardData = {
     quotaResetsAt: string;
     budget: { spentTodayUsd: number; topUserTodayUsd: number; capPerUserUsd: number };
     activeUsersToday: number;
-    fallbackRate: number | null;
+    refusedRate: number | null;
     worker: { pending: number; failed: number };
   };
 };
@@ -127,9 +127,9 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
           join core.messages m on m.id = s.message_id where m.conversation_id = c.id group by s.label) l) as sentiment
       from core.conversations c join core.users u on u.id = c.user_id
       where c.updated_at >= ${s}::timestamptz order by c.updated_at desc limit 300`,
-    sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(meta->'plan'->'steps')), ' → '), ''), 'direct reply') as route,
+    sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(coalesce(meta->'tools', meta->'plan'->'steps'))), ' → '), ''), 'direct reply') as route,
         count(*) as count, avg((meta->>'totalMs')::float) as ms
-      from core.messages where role = 'assistant' and meta ? 'plan' and created_at >= ${s}::timestamptz
+      from core.messages where role = 'assistant' and (meta ? 'tools' or meta ? 'plan') and created_at >= ${s}::timestamptz
       group by 1 order by 2 desc limit 12`,
     sql`select g as name, count(*) as count from core.messages, jsonb_array_elements_text(coalesce(meta->'guardrails', '[]'::jsonb)) g
       where role = 'assistant' and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
@@ -158,8 +158,8 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
         where created_at > date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata' group by user_id) t`,
     sql`select count(*) filter (where processed_at is null and attempts < 5) as pending,
         count(*) filter (where processed_at is null and attempts >= 5) as failed from raw.events`,
-    sql`select count(*) filter (where meta->'guardrails' ? 'planner_fallback') as fb, count(*) as total
-      from core.messages where role = 'assistant' and meta ? 'plan' and created_at >= ${s}::timestamptz`,
+    sql`select count(*) filter (where meta->'guardrails' ? 'unverified_answer_refused') as fb, count(*) as total
+      from core.messages where role = 'assistant' and created_at >= ${s}::timestamptz`,
     // ---- behaviour ----
     sql`with t as (select (select count(*) from core.messages m where m.conversation_id = c.id and m.role = 'user') as turns
         from core.conversations c where c.created_at >= ${s}::timestamptz)
@@ -268,7 +268,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
       quotaResetsAt: new Date(Date.now() + msToMidnightPt).toISOString(),
       budget: { spentTodayUsd: n(b.spent), topUserTodayUsd: n(b.top_user), capPerUserUsd: Number(process.env.DAILY_BUDGET_USD ?? 0.25) },
       activeUsersToday: n(b.users),
-      fallbackRate: n(fb.total) ? n(fb.fb) / n(fb.total) : null,
+      refusedRate: n(fb.total) ? n(fb.fb) / n(fb.total) : null,
       worker: { pending: n(w.pending), failed: n(w.failed) },
     },
   };

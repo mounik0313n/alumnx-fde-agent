@@ -9,28 +9,6 @@ export { extractResumeText, buildProfile, stripContactDetails } from "./resume";
 const PORTAL_DOWN = "The jobs portal isn't responding right now";
 const RERANK_POOL = 15;
 const KEEP = 6;
-const HEDGE_MS = 3_000; // 3.8 Flash answers in ~2 s when healthy; past 3 s the chat model races it
-
-/**
- * Starts `primary`; if it has not succeeded after `afterMs` (or fails sooner), also starts `backup`.
- * Resolves with the first success. The reasoning model is often slow or 503 under load; the chat model
- * answers in about 2 s, so this caps re-rank latency without giving up the better model when it is healthy.
- */
-export function hedged<T>(primary: () => Promise<T>, backup: () => Promise<T>, afterMs: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let done = false, started = false, primaryFailed = false, backupFailed = false;
-    const ok = (v: T) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
-    const end = (e: unknown) => { if (!done) { done = true; clearTimeout(timer); reject(e); } };
-    const startBackup = () => {
-      if (started || done) return;
-      started = true;
-      backup().then(ok, (e) => { backupFailed = true; if (primaryFailed) end(e); });
-    };
-    const timer = setTimeout(startBackup, afterMs);
-    primary().then(ok, (e) => { primaryFailed = true; if (backupFailed) end(e); else startBackup(); });
-  });
-}
-
 type Rerank = { jobs: { id: string; fit: number; why: string; missingSkills: string[] }[] };
 
 const RERANK_SCHEMA = {
@@ -127,20 +105,17 @@ export async function findJobs(profileIn: ResumeProfile | null, resumeText: stri
       skills: profile.skills, roles: profile.roles, locations: profile.locations, summary: profile.summary,
       ...(query ? { lookingFor: query } : {}),
     };
-    const call = (model: string, thinkingBudget: number, timeoutMs: number) => generate<Rerank>({
+    const r = await generate<Rerank>({
       stage: "job_rerank",
-      model,
+      model: models.chat(),
       system: RERANK_SYSTEM,
       contents: `<candidate>\n${JSON.stringify(candidate)}\n</candidate>\n<jobs>\n${JSON.stringify(jobsBlock)}\n</jobs>\n\nRate every job.`,
       jsonSchema: RERANK_SCHEMA,
-      thinkingBudget,
       temperature: 0,
       maxOutputTokens: 4000,
-      timeoutMs,
+      timeoutMs: 12_000,
       ctx,
     });
-    const r = await hedged(() => call(models.reasoning(), 512, 12_000), () => call(models.chat(), 128, 10_000), HEDGE_MS);
-    if (r.usage.model !== models.reasoning() && process.env.JOBS_DEBUG) console.error("rerank served by", r.usage.model);
     usages.push(toStageUsage(r.usage));
     const ids = new Set(scored.map((j) => j.id));
     rerank = new Map((r.data.jobs ?? []).filter((x) => ids.has(x.id)).map((x) => [x.id, x]));

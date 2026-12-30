@@ -113,7 +113,7 @@ try {
     const a = await ask(admin.cookie, "When does the next cohort start?");
     const usage = a.done?.usage as { totalCostUsd?: number; stages?: unknown[] } | undefined;
     check("admin sees tokens and cost per answer", typeof usage?.totalCostUsd === "number", `$${usage?.totalCostUsd ?? "-"}`);
-    check("admin sees the agent plan", a.events.some((e) => e.type === "plan"));
+    check("admin sees the agent's tool calls", a.events.some((e) => e.type === "step" && (e.step as { tool?: string } | undefined)?.tool === "search_knowledge_base"));
   }
 } catch (e) {
   check("run finished without crashing", false, (e as Error).message);

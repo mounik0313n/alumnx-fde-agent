@@ -5,6 +5,11 @@ import { fmtInt, fmtMs, fmtUsd } from "./format";
 
 const TOOL: Record<string, { label: string; icon: string }> = {
   plan: { label: "Plan", icon: "🧭" },
+  search_knowledge_base: { label: "Knowledge Base", icon: "📚" },
+  find_jobs_for_resume: { label: "Jobs for resume (MCP)", icon: "📄" },
+  find_jobs_by_keyword: { label: "Jobs by keyword (MCP)", icon: "💼" },
+  get_shown_jobs: { label: "Earlier jobs", icon: "🗂️" },
+  // older messages (planner design)
   search_kb: { label: "Knowledge Base", icon: "📚" },
   analyse_resume: { label: "Read resume", icon: "📄" },
   get_profile: { label: "Saved profile", icon: "👤" },
@@ -33,6 +38,7 @@ const GUARD: Record<string, string> = {
   secret_redacted: "secret-looking string removed",
   run_limit: "per-run model call limit reached",
   kill_switch_jobs: "job search switched off",
+  no_tool_needed: "answered without a tool (greeting or off-topic)",
 };
 
 function StepIcon({ state }: { state: AgentStep["state"] }) {

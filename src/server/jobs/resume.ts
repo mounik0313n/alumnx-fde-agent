@@ -141,7 +141,6 @@ async function profileFromModel(clean: string, ctx: UsageCtx): Promise<{ profile
     jsonSchema: PROFILE_SCHEMA,
     temperature: 0,
     maxOutputTokens: 1200,
-    thinkingBudget: 128, // gemini-3.5-flash-lite rejects a budget of 0 (400 INVALID_ARGUMENT)
     ctx,
   });
   return { profile: normaliseProfile(r.data), usage: toStageUsage(r.usage) };

@@ -10,7 +10,11 @@ export type Hit = Chunk & { score: number; vecSim: number };
 
 const HEADING = /^\t?(\d(?:\.\d)?)\.?\s{2,}(\S.{2,90})$/;
 
-/** Splits the KB by numbered section, then into windows of about 1,200 characters. */
+/**
+ * One chunk per numbered section (1, 1.1, 3.1 ...), titled with its parent ("3.1 Our programs > AI FDE Accelerator").
+ * A section over ~1,200 characters is split at line ends, never inside a line, and the next window repeats the
+ * last line of the previous one (one line of overlap).
+ */
 export function chunkKb(text: string): Chunk[] {
   const lines = text.replace(/\r/g, "").split("\n");
   const start = lines.findIndex((l) => /^\t?1\.\s{2,}\S/.test(l)); // first real section, after the contents list
@@ -37,15 +41,17 @@ export function chunkKb(text: string): Chunk[] {
     const key = n ? `${s.num}${String.fromCharCode(97 + n)}` : s.num; // repeated numbers get a, b...
     let buf = "";
     let part = 0;
-    const flush = () => {
+    let last = "";
+    const flush = (overlap: boolean) => {
       if (buf.trim()) chunks.push({ id: `s${key}-${part++}`, section: s.title, content: buf.trim() });
-      buf = "";
+      buf = overlap ? `${last}\n` : "";
     };
     for (const line of s.body) {
-      if (buf.length + line.length > 1200 && buf.length > 400) flush();
+      if (buf.length + line.length > 1200 && buf.length > 400) flush(true);
       buf += line + "\n";
+      last = line;
     }
-    flush();
+    flush(false);
   }
   return chunks;
 }
@@ -59,15 +65,13 @@ export function kbChunks() {
   return (chunkCache ??= chunkKb(loadKbText()));
 }
 
-/** The whole KB, labelled by chunk id, for the "whole KB in the prompt" mode (ADR-014). */
-export function wholeKbBlock() {
-  return kbChunks().map((c) => `[${c.id}] ${c.section}\n${c.content}`).join("\n\n");
-}
-
 /** Hybrid search: vector + full-text, merged with reciprocal rank fusion. */
-export async function searchKb(query: string, ctx: UsageCtx = {}, k = 5): Promise<{ hits: Hit[]; usage: Usage }> {
+export async function searchKb(query: string, ctx: UsageCtx = {}, k = 6): Promise<{ hits: Hit[]; usage: Usage }> {
   const { vectors, usage } = await embed([query], "RETRIEVAL_QUERY", ctx);
   const v = `[${vectors[0].join(",")}]`;
+  // Keyword side matches ANY word (websearch_to_tsquery alone requires every word, so a full question matched
+  // nothing); stop words drop out and ts_rank_cd ranks chunks that hold more of the words higher.
+  const anyWord = query.replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean).join(" or ");
   const rows = (await sql`
     with vec as (
       select id, 1 - (embedding <=> ${v}::vector) as sim,
@@ -75,7 +79,7 @@ export async function searchKb(query: string, ctx: UsageCtx = {}, k = 5): Promis
       from kb.chunks order by embedding <=> ${v}::vector limit 20
     ), fts as (
       select id, row_number() over (order by ts_rank_cd(tsv, q) desc) as r
-      from kb.chunks, websearch_to_tsquery('english', ${query}) q
+      from kb.chunks, websearch_to_tsquery('english', ${anyWord}) q
       where tsv @@ q order by ts_rank_cd(tsv, q) desc limit 20
     )
     select c.id, c.section, c.content,

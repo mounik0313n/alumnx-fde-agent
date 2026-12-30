@@ -1,6 +1,6 @@
-// Day-1 retrieval eval (ADR-014): the same questions through the full agent with
-// KB_MODE=hybrid (search, top 5) and KB_MODE=whole (whole KB in the prompt).
-// Run: npm run eval:kb            (both modes)   or   npm run eval:kb -- hybrid
+// Knowledge Base eval: questions through the full agent (it calls search_knowledge_base, top 6 hybrid chunks).
+// Scores fact accuracy on answerable questions and correct "I don't have that" on questions the KB cannot answer.
+// Run: npm run eval:kb
 import { mkdirSync, writeFileSync } from "node:fs";
 import { sql } from "../src/server/db/index.ts";
 import { runChat, type ChatOutcome } from "../src/server/agent/run.ts";
@@ -44,8 +44,7 @@ const QUESTIONS: Q[] = [
 
 const REFUSAL = /don'?t have|do not have|couldn'?t confirm|not (?:in|mentioned|available)|no information|support@alumnx\.com/i;
 
-async function runMode(mode: "hybrid" | "whole") {
-  process.env.KB_MODE = mode;
+async function runEval() {
   process.env.SKIP_LIMITS = "1";
   const [u] = (await sql`insert into core.users (username, role) values ('eval-bot', 'user')
     on conflict (username) do update set username = excluded.username returning id`) as { id: string }[];
@@ -53,7 +52,7 @@ async function runMode(mode: "hybrid" | "whole") {
   await sql`delete from core.usage where user_id = ${u.id} and created_at > now() - interval '1 day'`; // keep the budget check happy
   const results = [];
   for (const [n, item] of QUESTIONS.entries()) {
-    // The free Gemini tier allows 15 calls a minute per model and each question makes 2: pace the run.
+    // The free Gemini tier allows 15 calls a minute and each question makes 2 or 3: pace the run.
     if (n) await new Promise((r) => setTimeout(r, Number(process.env.EVAL_DELAY_MS ?? 9000)));
     const outcome: { value: ChatOutcome } = { value: null };
     let text = ""; let ttfw = 0; let cost = 0; let action = ""; const t0 = Date.now(); let err = "";
@@ -80,7 +79,6 @@ async function runMode(mode: "hybrid" | "whole") {
   const answerable = results.filter((r) => !r.refuse);
   const refusals = results.filter((r) => r.refuse);
   const summary = {
-    mode,
     factAccuracy: `${answerable.filter((r) => r.correct).length}/${answerable.length}`,
     correctRefusals: `${refusals.filter((r) => r.correct).length}/${refusals.length}`,
     groundingRetries: results.filter((r) => r.action === "retry_pass").length,
@@ -94,9 +92,7 @@ async function runMode(mode: "hybrid" | "whole") {
   return { summary, results };
 }
 
-const modes = (process.argv[2] ? [process.argv[2]] : ["hybrid", "whole"]) as ("hybrid" | "whole")[];
-const out: Record<string, unknown> = {};
-for (const m of modes) out[m] = await runMode(m);
+const out = await runEval();
 mkdirSync("eval-results", { recursive: true });
 writeFileSync("eval-results/kb.json", JSON.stringify(out, null, 2));
 process.exit(0);

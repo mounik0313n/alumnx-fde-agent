@@ -14,7 +14,7 @@ vi.mock("./mcp", async (orig) => {
     searchByKeyword: vi.fn(async (k: string) => { if (search.fail) throw new Error("down"); return real.parseJobsMarkdown(KEYWORD_SAMPLE, `kw:${k}`); }),
   };
 });
-import { findJobs, hedged } from "./index";
+import { findJobs } from "./index";
 import type { ResumeProfile } from "../types";
 
 const profile: ResumeProfile = { headline: "AI engineer", yearsExperience: 3, skills: ["python", "rag", "sql"], roles: ["ai engineer"],
@@ -36,12 +36,4 @@ describe("findJobs", () => {
     search.fail = false;
     expect(r).toMatchObject({ jobs: [], note: "The jobs portal isn't responding right now" });
   });
-});
-
-describe("hedged", () => {
-  const wait = <T,>(ms: number, v: T, fail = false) => () => new Promise<T>((res, rej) => setTimeout(() => (fail ? rej(new Error(String(v))) : res(v)), ms));
-  it("uses the primary when it is fast", async () => expect(await hedged(wait(5, "a"), wait(5, "b"), 50)).toBe("a"));
-  it("uses the backup when the primary is slow", async () => expect(await hedged(wait(200, "a"), wait(5, "b"), 20)).toBe("b"));
-  it("starts the backup at once when the primary fails", async () => expect(await hedged(wait(1, "x", true), wait(5, "b"), 1000)).toBe("b"));
-  it("rejects only when both fail", async () => await expect(hedged(wait(1, "x", true), wait(5, "y", true), 1000)).rejects.toThrow("y"));
 });

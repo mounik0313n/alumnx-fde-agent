@@ -2,9 +2,9 @@
 // Scores fact accuracy on answerable questions and correct "I don't have that" on questions the KB cannot answer.
 // Run: npm run eval:kb
 import { mkdirSync, writeFileSync } from "node:fs";
-import { sql } from "../src/server/db/index.ts";
-import { runChat, type ChatOutcome } from "../src/server/agent/run.ts";
-import { extractFacts } from "../src/server/agent/grounding.ts";
+import { sql } from "../src/server/infra/db";
+import { runChat, type ChatOutcome } from "../src/server/agent/run";
+import { extractFacts } from "../src/server/agent/grounding";
 
 type Q = { q: string; facts?: string[]; words?: string[]; refuse?: true };
 // facts: numbers/dates that must appear (any format); words: phrases that must appear (case-insensitive)
@@ -93,6 +93,6 @@ async function runEval() {
 }
 
 const out = await runEval();
-mkdirSync("eval-results", { recursive: true });
-writeFileSync("eval-results/kb.json", JSON.stringify(out, null, 2));
+mkdirSync("evals/results", { recursive: true });
+writeFileSync("evals/results/kb.json", JSON.stringify(out, null, 2));
 process.exit(0);

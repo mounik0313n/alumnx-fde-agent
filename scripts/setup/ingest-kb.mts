@@ -1,7 +1,7 @@
 // Chunks the KB, embeds every chunk and replaces kb.chunks. Run: npm run kb:ingest
-import { chunkKb, loadKbText } from "../src/server/kb.ts";
-import { embed } from "../src/server/llm/gemini.ts";
-import { sql } from "../src/server/db/index.ts";
+import { chunkKb, loadKbText } from "../../src/server/kb/index";
+import { embed } from "../../src/server/llm/gemini";
+import { sql } from "../../src/server/infra/db";
 
 const chunks = chunkKb(loadKbText());
 console.log(`${chunks.length} chunks, ${chunks.reduce((s, c) => s + c.content.length, 0)} chars`);

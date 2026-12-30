@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatErrorMessage } from "./chat-error";
+import { chatErrorMessage } from "./errors";
 
 describe("chatErrorMessage", () => {
   it("names the daily limit, even when the 429 is wrapped as a cause", () => {

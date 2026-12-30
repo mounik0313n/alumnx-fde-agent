@@ -2,8 +2,8 @@ import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { randomBytes } from "node:crypto";
 import { sameText, verifyPassword } from "./security";
-import { sql } from "./db";
-import type { Session } from "./types";
+import { sql } from "@/server/infra/db";
+import type { Session } from "@/server/types";
 
 const COOKIE = "ax_session";
 const key = () => new TextEncoder().encode(process.env.SESSION_SECRET!);

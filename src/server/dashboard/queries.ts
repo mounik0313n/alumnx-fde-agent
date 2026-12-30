@@ -1,4 +1,4 @@
-import { sql } from "./db";
+import { sql } from "@/server/infra/db";
 
 // Admin dashboard: plain SQL against the core tables, read live on every request.
 

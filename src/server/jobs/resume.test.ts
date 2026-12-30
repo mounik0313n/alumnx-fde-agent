@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-vi.mock("../llm/gemini", () => ({ generate: vi.fn(), models: { chat: () => "m" } }));
+vi.mock("@/server/llm/gemini", () => ({ generate: vi.fn(), models: { chat: () => "m" } }));
 import { detectKind, extractResumeText, normaliseProfile, stripContactDetails } from "./resume";
-import { UserFacingError } from "../types";
+import { UserFacingError } from "@/server/types";
 
 describe("stripContactDetails", () => {
   it("removes emails, phones, profile links and addresses", () => {

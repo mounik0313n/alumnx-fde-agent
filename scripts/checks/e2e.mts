@@ -1,6 +1,6 @@
 // End-to-end check of a running deployment, as a judge would use it. No secrets needed:
 // it signs in with the one-click sample buttons. Exits 1 if any check fails.
-//   npx tsx scripts/e2e.mts https://alumnx-fde-agent.vercel.app
+//   npm run e2e -- https://alumnx-fde-agent.vercel.app
 // Runs on GitHub after every production deploy (.github/workflows/e2e.yml).
 // Cost: two answers and one resume search (a few Gemini calls). It deletes the chats it creates.
 import { readFile } from "node:fs/promises";

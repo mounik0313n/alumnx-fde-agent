@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { sql } from "./db";
-import { embed, type Usage, type UsageCtx } from "./llm/gemini";
+import { sql } from "@/server/infra/db";
+import { embed, type Usage, type UsageCtx } from "@/server/llm/gemini";
 
 export const KB_FILE = join(process.cwd(), "knowledge-base", "alumnx-knowledge-base.txt");
 

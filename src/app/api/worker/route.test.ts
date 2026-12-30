@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const handled: number[] = [];
-vi.mock("@/server/queue", () => ({ verifyQStash: async () => true }));
+vi.mock("@/server/worker/queue", () => ({ verifyQStash: async () => true }));
 vi.mock("@/server/worker/handlers", () => ({ handleEvent: async (id: number) => { handled.push(id); return true; } }));
 
 const call = async (body: string) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-vi.mock("../llm/gemini", () => ({
+vi.mock("@/server/llm/gemini", () => ({
   generate: vi.fn(async () => ({ data: { jobs: [{ id: "57937cd2", fit: 90, why: "Strong match.", missingSkills: [] }] },
     usage: { stage: "job_rerank", model: "m", inputTokens: 1, outputTokens: 1, thinkingTokens: 0, costUsd: 0.001, latencyMs: 5, ok: true } })),
   models: { chat: () => "c", reasoning: () => "m" },
@@ -15,7 +15,7 @@ vi.mock("./mcp", async (orig) => {
   };
 });
 import { findJobs } from "./index";
-import type { ResumeProfile } from "../types";
+import type { ResumeProfile } from "@/server/types";
 
 const profile: ResumeProfile = { headline: "AI engineer", yearsExperience: 3, skills: ["python", "rag", "sql"], roles: ["ai engineer"],
   locations: ["hyderabad"], education: [], summary: "" };

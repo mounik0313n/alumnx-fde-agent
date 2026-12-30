@@ -1,4 +1,4 @@
-import type { ChatEvent, ChatMessage, ConversationSummary, Session } from "./types";
+import type { ChatEvent, ChatMessage, ConversationSummary, Session } from "@/server/types";
 
 /**
  * What a learner may see. Admins get everything (tools, model, prompt version, tokens, cost) for the trace and the

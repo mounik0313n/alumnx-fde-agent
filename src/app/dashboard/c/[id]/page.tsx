@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { getSession } from "@/server/auth";
-import { getConversationDetail } from "@/server/dashboard";
-import { fmtInt, fmtMs, fmtUsd } from "@/components/format";
-import Markdown from "@/components/Markdown";
+import { getSession } from "@/server/auth/session";
+import { getConversationDetail } from "@/server/dashboard/queries";
+import { fmtInt, fmtMs, fmtUsd } from "@/lib/format";
+import Markdown from "@/components/chat/Markdown";
 
 const RATING: Record<string, string> = { happy: "😊 Happy", neutral: "😐 Neutral", unhappy: "🙁 Not happy" };
 

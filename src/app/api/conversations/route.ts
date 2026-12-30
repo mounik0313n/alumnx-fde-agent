@@ -1,6 +1,6 @@
-import { getSession } from "@/server/auth";
-import { listConversations } from "@/server/conversations";
-import { summaryFor } from "@/server/visibility";
+import { getSession } from "@/server/auth/session";
+import { listConversations } from "@/server/chat/conversations";
+import { summaryFor } from "@/server/auth/visibility";
 
 export async function GET() {
   const s = await getSession();

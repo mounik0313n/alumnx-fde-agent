@@ -5,7 +5,7 @@
 import { neon } from "@neondatabase/serverless";
 import { randomBytes } from "node:crypto";
 import { appendFileSync, readFileSync } from "node:fs";
-import { hashPassword } from "../src/server/security";
+import { hashPassword } from "../../src/server/auth/security";
 
 const [username, role = "user"] = process.argv.slice(2);
 if (!username || !/^[a-z0-9_.-]{3,40}$/i.test(username) || !["user", "admin"].includes(role)) {

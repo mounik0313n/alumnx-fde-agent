@@ -1,5 +1,5 @@
-import { generate, models, type UsageCtx } from "../llm/gemini";
-import type { JobCard, ResumeProfile, StageUsage } from "../types";
+import { generate, models, type UsageCtx } from "@/server/llm/gemini";
+import type { JobCard, ResumeProfile, StageUsage } from "@/server/types";
 import { mergeJobs, searchByKeyword, searchByResume, type RawJob } from "./mcp";
 import { blend, pickKeywords, ruleScore, type RuleScored } from "./rank";
 import { stripContactDetails, toStageUsage } from "./resume";

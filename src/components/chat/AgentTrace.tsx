@@ -1,7 +1,7 @@
 "use client";
 
 import type { AgentStep, MessageUsage } from "@/server/types";
-import { fmtInt, fmtMs, fmtUsd } from "./format";
+import { fmtInt, fmtMs, fmtUsd } from "@/lib/format";
 
 const TOOL: Record<string, { label: string; icon: string }> = {
   search_knowledge_base: { label: "Knowledge Base", icon: "📚" },

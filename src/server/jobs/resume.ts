@@ -1,7 +1,7 @@
 import { extractText } from "unpdf";
 import mammoth from "mammoth";
-import { generate, models, type Usage, type UsageCtx } from "../llm/gemini";
-import { UserFacingError, type ResumeProfile, type StageUsage } from "../types";
+import { generate, models, type Usage, type UsageCtx } from "@/server/llm/gemini";
+import { UserFacingError, type ResumeProfile, type StageUsage } from "@/server/types";
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
 export const MAX_RESUME_CHARS = 15_000;
@@ -120,8 +120,8 @@ export function normaliseProfile(p: Partial<ResumeProfile>): ResumeProfile {
 export async function buildProfile(text: string, ctx: UsageCtx = {}): Promise<{ profile: ResumeProfile; usage: StageUsage }> {
   const clean = stripContactDetails(text).slice(0, MAX_RESUME_CHARS).replace(/<\/?resume>/gi, "");
   // Same resume text -> same profile: cached for 7 days under a SHA-256 of the cleaned text (no raw text in the key).
-  const { cached } = await import("../cache");
-  const { sha256 } = await import("../security");
+  const { cached } = await import("@/server/infra/cache");
+  const { sha256 } = await import("@/server/auth/security");
   let usage: StageUsage | null = null;
   const r = await cached(`profile:v1:${sha256(clean)}`, 7 * 86400, async () => {
     const p = await profileFromModel(clean, ctx);

@@ -1,5 +1,5 @@
 // Runs the resume -> jobs pipeline on the fictional test resumes and compares with the portal's own order.
-// Usage: npx tsx --env-file=.env.local scripts/eval-jobs.mts
+// Usage: npm run eval:jobs
 import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { basename } from "node:path";
 import { buildProfile, extractResumeText, findJobs, stripContactDetails } from "../src/server/jobs/index";
@@ -37,7 +37,7 @@ for (const path of files) {
     usages, costUsd: cost, latencyMs: { profile: tProfile - t0, jobs: tJobs - tProfile, total: tJobs - t0 } });
 }
 
-await mkdir("eval-results", { recursive: true });
-await writeFile("eval-results/jobs.json", JSON.stringify({ ranAt: new Date().toISOString(), results }, null, 2));
-console.log("\nSaved eval-results/jobs.json");
+await mkdir("evals/results", { recursive: true });
+await writeFile("evals/results/jobs.json", JSON.stringify({ ranAt: new Date().toISOString(), results }, null, 2));
+console.log("\nSaved evals/results/jobs.json");
 process.exit(0);

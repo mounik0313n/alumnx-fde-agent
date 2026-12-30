@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/server/auth";
-import LoginForm from "@/components/LoginForm";
-import ThemeToggle from "@/components/ThemeToggle";
+import { getSession } from "@/server/auth/session";
+import LoginForm from "@/components/login/LoginForm";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 
 export default async function LoginPage() {
   if (await getSession()) redirect("/");

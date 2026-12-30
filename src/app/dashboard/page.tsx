@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/server/auth";
-import { getDashboard, type DashboardData } from "@/server/dashboard";
-import Dashboard from "@/components/Dashboard";
+import { getSession } from "@/server/auth/session";
+import { getDashboard, type DashboardData } from "@/server/dashboard/queries";
+import Dashboard from "@/components/dashboard/Dashboard";
 
 export const metadata = { title: "Dashboard · Alumnx Assistant" };
 

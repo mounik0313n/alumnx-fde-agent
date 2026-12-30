@@ -1,4 +1,4 @@
-import { verifyQStash } from "@/server/queue";
+import { verifyQStash } from "@/server/worker/queue";
 import { handleEvent } from "@/server/worker/handlers";
 
 // The worker: QStash delivers one outbox event per call. Runs as its own function, separate from the chat,

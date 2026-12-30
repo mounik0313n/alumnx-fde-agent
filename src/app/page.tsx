@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { getSession } from "@/server/auth";
-import ChatApp from "@/components/ChatApp";
+import { getSession } from "@/server/auth/session";
+import ChatApp from "@/components/chat/ChatApp";
 
 export default async function Home() {
   const session = await getSession();

@@ -1,17 +1,17 @@
 import { randomUUID } from "node:crypto";
 import type { Content, FunctionCall, Part } from "@google/genai";
-import { sql } from "../db";
-import { stream, models, type Usage } from "../llm/gemini";
-import { searchKb, type Hit } from "../kb";
-import { checkLimits } from "../limits";
+import { sql } from "@/server/infra/db";
+import { stream, models, type Usage } from "@/server/llm/gemini";
+import { searchKb, type Hit } from "@/server/kb";
+import { checkLimits } from "@/server/infra/limits";
 import { checkGrounding } from "./grounding";
 import { PROMPT_VERSION, SAFE_REFUSAL, SYSTEM_PROMPT, TOOL_DECLARATIONS, TOOLS, type ToolName } from "./prompts";
-import { findJobs } from "../jobs";
-import { extractResumeText, stripContactDetails, buildProfile } from "../jobs/resume";
+import { findJobs } from "@/server/jobs";
+import { extractResumeText, stripContactDetails, buildProfile } from "@/server/jobs/resume";
 import {
   UserFacingError, type AgentStep, type ChatEvent, type Citation, type GroundingAction, type JobCard, type ResumeProfile,
   type Session, type StageUsage,
-} from "../types";
+} from "@/server/types";
 import { claimsJobsWithoutData, leaksInstructions, NO_JOBS_RAN, redactOutput, RUN_LIMITS, sanitiseInput } from "./guardrails";
 
 export type ChatInput = { session: Session; conversationId?: string; message: string; file?: File | null; saveProfile: boolean };

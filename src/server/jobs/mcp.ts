@@ -180,8 +180,8 @@ export function mergeJobs(lists: RawJob[][]): RawJob[] {
 
 /** Portal answers are cached for 15 minutes under a SHA-256 of the tool and arguments (no raw resume text stored as a key). */
 async function cachedTool(name: string, args: Record<string, unknown>): Promise<string> {
-  const { cached } = await import("../cache");
-  const { sha256 } = await import("../security");
+  const { cached } = await import("@/server/infra/cache");
+  const { sha256 } = await import("@/server/auth/security");
   return (await cached(`mcp:v1:${name}:${sha256(JSON.stringify(args))}`, 15 * 60, () => callTool(name, args))).value;
 }
 

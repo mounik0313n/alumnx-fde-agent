@@ -1,4 +1,4 @@
-import { verifyQStash } from "@/server/queue";
+import { verifyQStash } from "@/server/worker/queue";
 import { sweep } from "@/server/worker/handlers";
 
 // Safety net, called every 5 minutes by a QStash schedule (npm run qstash:schedule): processes any event

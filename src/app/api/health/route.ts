@@ -1,6 +1,6 @@
-import { sql } from "@/server/db";
-import { queueEnabled } from "@/server/queue";
-import { redisEnabled } from "@/server/redis";
+import { sql } from "@/server/infra/db";
+import { queueEnabled } from "@/server/worker/queue";
+import { redisEnabled } from "@/server/infra/redis";
 
 // Warm-up ping: wakes the function and the database. Also tells the E2E workflow which commit is live
 // and which optional services are on (no secrets, no values).

@@ -1,6 +1,6 @@
-import { sameOrigin } from "@/server/security";
-import { getSession } from "@/server/auth";
-import { sql } from "@/server/db";
+import { sameOrigin } from "@/server/auth/security";
+import { getSession } from "@/server/auth/session";
+import { sql } from "@/server/infra/db";
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return Response.json({ error: "Bad origin." }, { status: 403 });

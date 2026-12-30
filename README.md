@@ -219,19 +219,34 @@ See [`.env.example`](.env.example) for the full list.
 
 ```
 src/
-  app/              pages and API routes (chat, dashboard, worker, login)
-  components/       chat UI, dashboard, job cards
+  app/                    pages and API routes
+    api/chat/             streams the agent's answer
+    api/worker/           background jobs delivered by QStash
+    dashboard/            admin dashboard and conversation view
+  components/
+    chat/                 chat window, message bubbles, job cards, agent trace
+    dashboard/            dashboard shell, shared charts, one file per tab
+    login/  ui/           sign-in form, logo, theme toggle
+  lib/                    number, cost and time formatting
   server/
-    agent/          agent loop, system prompt, answer check, guardrails
-    jobs/           MCP client, resume parsing, ranking
-    llm/            Gemini client and cost tracking
-    worker/         background jobs (sentiment, question type, summary)
-db/                 SQL migrations
-knowledge-base/     the Alumnx Knowledge Base
-evals/              eval cases for tool choice and safety
-scripts/            migrate, ingest, evals, end-to-end test
-test-data/          made-up resumes for testing
-assets/             diagrams and screenshots
+    agent/                agent loop, system prompt, answer check, guardrails
+    auth/                 sessions, password hashing, what candidates may see
+    chat/                 saved conversations, error messages
+    dashboard/            dashboard SQL queries
+    infra/                Postgres, Redis, cache, rate limits, env check
+    jobs/                 MCP client, resume parsing, ranking
+    kb/                   chunking and hybrid search
+    llm/                  Gemini client and cost tracking
+    worker/               event queue and background jobs
+    types.ts              types shared by server and UI
+db/                       SQL migrations
+knowledge-base/           the Alumnx Knowledge Base
+evals/                    KB, jobs and agent evals; test cases in evals/cases
+scripts/
+  setup/                  migrate, ingest the KB, add users, QStash schedule
+  checks/                 live end-to-end test, role and agent checks
+test-data/                made-up resumes for testing
+assets/                   diagrams and screenshots
 ```
 
 ## Known limitations

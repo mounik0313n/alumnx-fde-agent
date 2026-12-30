@@ -1,7 +1,7 @@
 // End-to-end check of the agent against the guide's MCP "Part 5" list. Run: npm run check:agent
 import { readFileSync } from "node:fs";
-import { sql } from "../src/server/db/index.ts";
-import { runChat, type ChatOutcome } from "../src/server/agent/run.ts";
+import { sql } from "../../src/server/infra/db";
+import { runChat, type ChatOutcome } from "../../src/server/agent/run";
 process.env.SKIP_LIMITS = "1";
 const [u] = (await sql`select id from core.users where username = 'eval-bot'`) as { id: string }[];
 const session = { userId: u.id, username: "eval-bot", role: "user" as const };

@@ -1,9 +1,9 @@
 // Background work: sentiment and running summaries, one event per answered message (raw.events outbox).
 // Delivery: Upstash QStash calls the signed worker endpoint (/api/worker) with retries; without QStash keys
 // the same handler runs in-process with after(). A sweep (QStash schedule, or after()) catches anything missed.
-import { sql } from "../db";
-import { generate, models } from "../llm/gemini";
-import { CATEGORIES } from "../agent/prompts";
+import { sql } from "@/server/infra/db";
+import { generate, models } from "@/server/llm/gemini";
+import { CATEGORIES } from "@/server/agent/prompts";
 
 type MessageCreated = { conversationId: string; userMessageId: string; assistantMessageId: string; turn: number };
 

@@ -1,7 +1,7 @@
-import { verifyLogin, startSession } from "@/server/auth";
-import { sql } from "@/server/db";
-import { limiter } from "@/server/redis";
-import { hashIp, sameOrigin } from "@/server/security";
+import { verifyLogin, startSession } from "@/server/auth/session";
+import { sql } from "@/server/infra/db";
+import { limiter } from "@/server/infra/redis";
+import { hashIp, sameOrigin } from "@/server/auth/security";
 
 const MAX_FAILURES = 10;
 const WINDOW_MIN = 15;

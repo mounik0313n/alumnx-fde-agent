@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { blend, experienceFit, locationFit, normSkill, pickKeywords, skillOverlap } from "./rank";
-import type { ResumeProfile } from "../types";
+import type { ResumeProfile } from "@/server/types";
 
 describe("experienceFit", () => {
   it("is 1 inside the range and loses 0.25 per year outside", () => {

@@ -1,7 +1,7 @@
 name: E2E (live)
 # Walks the live app as a judge would, after every deploy of main and once a day:
 # sign-in buttons, KB answer with sources, prompt injection, feedback, resume -> ranked jobs (real Alumnx MCP),
-# candidate privacy, admin dashboard (behaviour, quota, per-chat analytics). See scripts/e2e.mts.
+# candidate privacy, admin dashboard (behaviour, quota, per-chat analytics). See scripts/checks/e2e.mts.
 # No secrets: it uses the one-click sample sign-in. It deletes the chats it creates.
 on:
   # CI passed on main -> Vercel is deploying that commit; the job waits until production serves it.
@@ -49,4 +49,4 @@ jobs:
           done
           echo "production did not reach $want within 10 minutes"; exit 1
       - name: End-to-end journey
-        run: npx tsx scripts/e2e.mts "$BASE"
+        run: npx tsx scripts/checks/e2e.mts "$BASE"

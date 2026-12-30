@@ -1,4 +1,4 @@
-import type { ResumeProfile } from "../types";
+import type { ResumeProfile } from "@/server/types";
 import type { RawJob } from "./mcp";
 
 const SYNONYMS: Record<string, string> = {

@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   queries: [] as { q: string; values: unknown[] }[],
 }));
 
-vi.mock("../llm/gemini", () => ({
+vi.mock("@/server/llm/gemini", () => ({
   models: { chat: () => "gemini-3.1-flash-lite" },
   stream: (a: { tools?: object[]; forceTools?: string[]; contents: { parts: unknown[] }[] }) => {
     h.seen.push({ tools: Boolean(a.tools?.length), forceTools: a.forceTools, lastParts: a.contents.at(-1)!.parts });
@@ -23,24 +23,24 @@ vi.mock("../llm/gemini", () => ({
     };
   },
 }));
-vi.mock("../kb", () => ({
+vi.mock("@/server/kb", () => ({
   searchKb: vi.fn(async () => ({
     hits: [{ id: "s3-0", section: "3 Our programs", content: "AI FDE Accelerator fee: ₹20,060 incl. GST.", score: 1, vecSim: 0.9 }],
     usage: { stage: "embed_query", model: "gemini-embedding-2", inputTokens: 8, outputTokens: 0, thinkingTokens: 0, costUsd: 0, latencyMs: 1, ok: true },
   })),
 }));
-vi.mock("../limits", () => ({ checkLimits: vi.fn(async () => undefined) }));
-vi.mock("../jobs", () => ({
+vi.mock("@/server/infra/limits", () => ({ checkLimits: vi.fn(async () => undefined) }));
+vi.mock("@/server/jobs", () => ({
   findJobs: vi.fn(async () => ({ jobs: [{ id: "j1", title: "React Developer", company: "Acme", location: "Pune", experience: "1-3 years",
     url: "https://alumnx.com/jobs/j1", score: 80, stretch: false, why: "Uses React.", matchedSkills: ["react"], missingSkills: [] }], usages: [] })),
 }));
-vi.mock("../jobs/resume", () => ({
+vi.mock("@/server/jobs/resume", () => ({
   extractResumeText: vi.fn(async () => "Python developer"),
   stripContactDetails: (t: string) => t,
   buildProfile: vi.fn(async () => ({ profile: { headline: "Python dev", yearsExperience: 2, skills: ["python"], roles: [], locations: [], education: [], summary: "Python dev" },
     usage: { stage: "resume_profile", model: "cache", inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0, latencyMs: 0 } })),
 }));
-vi.mock("../db", () => {
+vi.mock("@/server/infra/db", () => {
   const sql = Object.assign(
     (strings: TemplateStringsArray, ...values: unknown[]) => {
       const q = strings.join("?");
@@ -53,7 +53,7 @@ vi.mock("../db", () => {
 });
 
 import { runChat } from "./run";
-import type { ChatEvent } from "../types";
+import type { ChatEvent } from "@/server/types";
 
 const session = { userId: "u1", username: "t", role: "user" as const };
 async function run(message: string, file?: File) {

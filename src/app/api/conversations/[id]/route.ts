@@ -1,8 +1,8 @@
-import { getSession } from "@/server/auth";
-import { getConversation } from "@/server/conversations";
-import { sql } from "@/server/db";
-import { sameOrigin } from "@/server/security";
-import { isAdmin, messageFor } from "@/server/visibility";
+import { getSession } from "@/server/auth/session";
+import { getConversation } from "@/server/chat/conversations";
+import { sql } from "@/server/infra/db";
+import { sameOrigin } from "@/server/auth/security";
+import { isAdmin, messageFor } from "@/server/auth/visibility";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const s = await getSession();

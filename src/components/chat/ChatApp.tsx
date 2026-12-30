@@ -5,9 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatEvent, ChatMessage, ConversationSummary } from "@/server/types";
 import MessageBubble, { type UIMessage } from "./MessageBubble";
-import { fmtUsd, relTime } from "./format";
-import ThemeToggle from "./ThemeToggle";
-import Logo from "./Logo";
+import { fmtUsd, relTime } from "@/lib/format";
+import ThemeToggle from "@/components/ui/ThemeToggle";
+import Logo from "@/components/ui/Logo";
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const STARTERS = [

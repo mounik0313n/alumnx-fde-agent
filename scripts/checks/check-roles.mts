@@ -1,5 +1,5 @@
 // Role check: what does a learner's browser receive vs an admin's? Run against a server:
-//   tsx --env-file=.env.local scripts/check-roles.mts [baseUrl]
+//   npx tsx --env-file=.env.local scripts/checks/check-roles.mts [baseUrl]
 // Uses the one-click sample sign-ins (/api/login/demo). No passwords involved.
 const base = process.argv[2] ?? "http://localhost:3001";
 const origin = new URL(base).origin;

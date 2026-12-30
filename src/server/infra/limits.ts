@@ -1,5 +1,5 @@
 import { sql } from "./db";
-import { UserFacingError } from "./types";
+import { UserFacingError } from "@/server/types";
 import { limiter, redis, spendKey } from "./redis";
 
 const PER_MINUTE = 8;

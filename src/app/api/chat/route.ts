@@ -1,11 +1,11 @@
-import { chatErrorMessage } from "@/server/chat-error";
-import { eventFor } from "@/server/visibility";
-import { sameOrigin } from "@/server/security";
+import { chatErrorMessage } from "@/server/chat/errors";
+import { eventFor } from "@/server/auth/visibility";
+import { sameOrigin } from "@/server/auth/security";
 import { after } from "next/server";
-import { getSession } from "@/server/auth";
+import { getSession } from "@/server/auth/session";
 import { runChat, type ChatOutcome } from "@/server/agent/run";
 import { eventIdsFor, handleEvent, sweep } from "@/server/worker/handlers";
-import { publishEvents, queueEnabled } from "@/server/queue";
+import { publishEvents, queueEnabled } from "@/server/worker/queue";
 import { UserFacingError, type ChatEvent } from "@/server/types";
 
 export const maxDuration = 60;

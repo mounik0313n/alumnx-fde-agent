@@ -1,6 +1,6 @@
-import { demoSession, startSession } from "@/server/auth";
-import { overSignInLimit } from "@/server/limits";
-import { hashIp, sameOrigin } from "@/server/security";
+import { demoSession, startSession } from "@/server/auth/session";
+import { overSignInLimit } from "@/server/infra/limits";
+import { hashIp, sameOrigin } from "@/server/auth/security";
 
 // One-click sample login: { role: "candidate" | "admin" }. Throttled per (hashed) IP so nobody can mint
 // thousands of guest accounts; each guest is still capped by the per-account and global daily budgets.

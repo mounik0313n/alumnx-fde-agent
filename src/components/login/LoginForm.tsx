@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Logo from "./Logo";
+import Logo from "@/components/ui/Logo";
 
 type Role = "candidate" | "admin";
 

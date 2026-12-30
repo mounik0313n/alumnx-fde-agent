@@ -1,6 +1,6 @@
-import { getSession } from "@/server/auth";
-import { sql } from "@/server/db";
-import { sameOrigin } from "@/server/security";
+import { getSession } from "@/server/auth/session";
+import { sql } from "@/server/infra/db";
+import { sameOrigin } from "@/server/auth/security";
 
 /** "Delete my data": every conversation, message, rating, sentiment row and the saved resume profile.
  *  Cost rows stay, unlinked from the user, so spend totals stay true. Login itself is env-based, so it remains. */

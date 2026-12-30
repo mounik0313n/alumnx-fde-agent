@@ -1,4 +1,4 @@
-import { UserFacingError } from "./types";
+import { UserFacingError } from "@/server/types";
 
 /** Every message, status and cause in an error chain, so a 429 wrapped by a tool or retry is still recognised. */
 function errorText(e: unknown, depth = 0): string {

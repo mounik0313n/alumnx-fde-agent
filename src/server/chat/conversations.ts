@@ -1,5 +1,5 @@
-import { sql } from "./db";
-import type { ChatMessage, ConversationSummary } from "./types";
+import { sql } from "@/server/infra/db";
+import type { ChatMessage, ConversationSummary } from "@/server/types";
 
 export async function listConversations(userId: string): Promise<ConversationSummary[]> {
   const rows = (await sql`

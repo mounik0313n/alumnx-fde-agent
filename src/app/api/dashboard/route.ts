@@ -1,5 +1,5 @@
-import { getSession } from "@/server/auth";
-import { getDashboard, RANGES, type Range } from "@/server/dashboard";
+import { getSession } from "@/server/auth/session";
+import { getDashboard, RANGES, type Range } from "@/server/dashboard/queries";
 
 export async function GET(request: Request) {
   const session = await getSession();

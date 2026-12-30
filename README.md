@@ -53,17 +53,17 @@
 
 ## 2. Architecture
 
-**1. The agent: one LLM, one system prompt, four tools**
+**1. The agent: LLM, system prompt and tools**
 ![The agent](assets/flows/01-agent.png)
 
 **2. System architecture**
 ![System architecture](assets/flows/02-system-architecture.png)
 
-**3. Knowledge Base: chunking, vector database and search**
-![Knowledge Base](assets/flows/03-knowledge-base.png)
+**3. User flows: Candidate and Admin**
+![User flows](assets/flows/03-user-flows.png)
 
-**4. Resume to jobs**
-![Resume to jobs](assets/flows/04-resume-to-jobs.png)
+**4. Knowledge Base: chunking and vector database**
+![Knowledge Base](assets/flows/04-knowledge-base.png)
 
 **5. Models and cost per query (measured)**
 ![Models and cost](assets/flows/05-models-and-cost.png)

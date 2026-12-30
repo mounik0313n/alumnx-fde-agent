@@ -153,7 +153,7 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
 
         {showDetails && !m.pending && (
           <div className="px-1">
-            <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs}
+            <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs} model={meta.model} promptVersion={meta.promptVersion}
               groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
           </div>
         )}

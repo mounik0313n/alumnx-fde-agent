@@ -90,6 +90,32 @@ describe("agent loop", () => {
     expect(r.evs.some((e) => e.type === "replace" && e.text.includes("support@alumnx.com"))).toBe(true);
   });
 
+  it("treats an uncited answer after a KB search as unverified: retries, then declines", async () => {
+    h.script = [
+      { calls: [{ name: "search_knowledge_base", args: { query: "visa" } }] },
+      { text: "Yes, Alumnx helps every learner get a work visa." },
+      { text: "Alumnx sponsors visas for all learners." },
+    ];
+    const r = await run("Does Alumnx help with visas?");
+    expect(r.done.groundingAction).toBe("refused");
+    expect(r.evs.some((e) => e.type === "replace" && e.text.includes("support@alumnx.com"))).toBe(true);
+  });
+
+  it("accepts an uncited answer that says the KB does not have it", async () => {
+    h.script = [
+      { calls: [{ name: "search_knowledge_base", args: { query: "visa" } }] },
+      { text: "I don't have that information in the Alumnx Knowledge Base. Please write to support@alumnx.com." },
+    ];
+    const r = await run("Does Alumnx help with visas?");
+    expect(r.done.groundingAction).toBe("pass");
+  });
+
+  it("tells the admin which LLM and prompt version answered", async () => {
+    h.script = [{ text: "Hi! How can I help?" }];
+    const r = await run("hi");
+    expect(r.done.agent).toEqual({ model: "gemini-3.1-flash-lite", promptVersion: "agent-v2" });
+  });
+
   it("answers greetings without any tool", async () => {
     h.script = [{ text: "Hi! I can help with Alumnx programs, fees, dates and jobs." }];
     const r = await run("hi");
@@ -130,7 +156,7 @@ describe("agent loop", () => {
     const meta = JSON.parse(String(reply.values.at(-1)));
     expect(meta.tools).toEqual(["find_jobs_by_keyword"]);
     expect(meta.model).toBe("gemini-3.1-flash-lite");
-    expect(meta.promptVersion).toBe("agent-v1");
+    expect(meta.promptVersion).toBe("agent-v2");
     expect(h.saved.length).toBe(1);
   });
 });

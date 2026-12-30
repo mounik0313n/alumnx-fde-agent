@@ -230,17 +230,21 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   let cited = citedIn(answer);
   let display = tidy(answer.replace(MARKER, "")).trim();
   let groundingAction: GroundingAction = "pass";
+  // An answer written after a KB search must cite what it used. An uncited answer has no numbers to check and could
+  // come from the model's general knowledge, so it is treated like a failed check (unless it says the KB lacks it).
+  const uncited = (text: string, ids: Set<string>) =>
+    retrieved.size > 0 && !jobsRan && ids.size === 0 && !/don'?t have (that |this )?information/i.test(text);
   const g = checkGrounding(answer, [...cited], sources(), trusted);
-  const missingFacts = [...g.missingFacts, ...g.badCitations];
-  if (!g.ok) {
+  const missingFacts = [...g.missingFacts, ...g.badCitations, ...(uncited(answer, cited) ? ["no citation"] : [])];
+  if (!g.ok || uncited(answer, cited)) {
     yield { type: "status", text: "Double-checking the facts" };
     try {
       contents.push({ role: "model", parts: [{ text: answer }] });
-      contents.push({ role: "user", parts: [{ text: `Your answer contained facts that are not in the tool results (${missingFacts.join(", ")}). Answer again using only facts written in the tool results, with chunk ids, or say you don't have that information.` }] });
+      contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again using only facts written in the tool results, citing their chunk ids, or say you don't have that information.` }] });
       const again = yield* agent(false, 0, "agent_retry");
       const ids = citedIn(again);
       const g2 = checkGrounding(again, [...ids], sources(), trusted);
-      if (g2.ok) { display = tidy(again.replace(MARKER, "")).trim(); cited = ids; groundingAction = "retry_pass"; }
+      if (g2.ok && !uncited(again, ids)) { display = tidy(again.replace(MARKER, "")).trim(); cited = ids; groundingAction = "retry_pass"; }
       else { display = SAFE_REFUSAL; cited = new Set(); groundingAction = "refused"; }
     } catch {
       display = SAFE_REFUSAL; cited = new Set(); groundingAction = "refused";
@@ -289,5 +293,6 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     sql`insert into raw.events (type, payload) values ('message.created', ${JSON.stringify({ conversationId, userMessageId, assistantMessageId, turn })})`,
   ]);
   outcome.value = { conversationId, userMessageId, assistantMessageId, turn };
-  yield { type: "done", category: "", citations, usage, ttfwMs, grounded: groundingAction !== "refused", groundingAction, followUps: [], guardrails };
+  yield { type: "done", category: "", citations, usage, ttfwMs, grounded: groundingAction !== "refused", groundingAction, followUps: [], guardrails,
+    agent: { model: models.chat(), promptVersion: PROMPT_VERSION } };
 }

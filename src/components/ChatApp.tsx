@@ -200,7 +200,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               // Citation markers are cut out mid-stream and can leave "word .": tidy the finished text.
               content: m.content.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1"),
               meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded,
-                groundingAction: ev.groundingAction, followUps: ev.followUps, guardrails: ev.guardrails },
+                groundingAction: ev.groundingAction, followUps: ev.followUps, guardrails: ev.guardrails,
+                model: ev.agent?.model, promptVersion: ev.agent?.promptVersion },
             }));
             setTotalCost((c) => c + (ev.usage?.totalCostUsd ?? 0));
             break;

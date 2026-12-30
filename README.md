@@ -98,7 +98,7 @@ An agent is three things: the **LLM**, the **system prompt** and the **tools**.
 **The agent has no write tools that leave the app.** `post_job` is never offered to the model, and the MCP client throws for any tool outside the allow-list. An unknown tool name from the model is refused in code.
 
 <details>
-<summary><b>System prompt</b> (<code>src/server/agent/prompts.ts</code>, version <code>agent-v1</code>)</summary>
+<summary><b>System prompt</b> (<code>src/server/agent/prompts.ts</code>, version <code>agent-v2</code>)</summary>
 
 ```text
 You are the Alumnx Assistant, the chat helper of Alumnx AI Labs. You help learners and job seekers in India
@@ -123,7 +123,7 @@ Tools
 
 Jobs
 - Mention only jobs the tools returned. Write a short intro: how many matched, the best fit and why, and
-  one or two skills worth adding. The job cards with their links are shown right below your message.
+  one or two missing skills worth learning (from missingSkills). The job cards with their links are shown right below your message.
 - If a job tool says there is no resume, ask the user to attach a PDF or Word resume, or to name a role or skill.
 - Results from a keyword search with no resume are results for that search, not matches for the user's profile.
 
@@ -156,7 +156,7 @@ sequenceDiagram
     API-->>B: event: step · jobs
   end
   LLM-->>B: answer streams (event: delta)
-  API->>C: cited ids retrieved? every number, date, email in them?
+  API->>C: cites a retrieved chunk? every number, date, email in it?
   C-->>B: event: replace (only on a retry or decline)
   API->>API: save reply, usage, outbox event (one transaction)
   API-->>B: event: done (citations, cost, guardrails)
@@ -198,7 +198,7 @@ Deterministic checks first, at four points of every run (`src/server/agent/guard
 | Agent | Wrong or runaway tool use | Only 4 declared tools run (unknown names refused), max 4 tool calls and 10 model calls per message, `find_jobs_for_resume` forced first when a resume is attached |
 | Tools | Reading another user's data | User id from the signed session only; every query scoped in SQL |
 | Tools | Side effects | MCP allow-list (`post_job` throws); timeouts, retries and a circuit breaker on the portal; kill switch `JOBS_ENABLED=false` |
-| Output | Unsupported claims | Every number, date, fee and email must appear in the cited chunk; cited ids must be chunks that were retrieved; one retry, then a safe refusal |
+| Output | Unsupported claims | Every number, date, fee and email must appear in the cited chunk; cited ids must be chunks that were retrieved; an answer written after a KB search must cite at least one chunk (or say the KB lacks it); one retry, then a safe refusal |
 | Output | Invented jobs | An answer that presents jobs when no job tool returned any in this run is replaced (`unbacked_jobs_blocked`) |
 | Output | Leaking the system prompt | Marker-phrase check replaces the answer |
 | Output | Leaking personal data or secrets | API keys, DB URLs and JWTs are always removed; emails and phone numbers are removed unless they came from the user, the KB or the job results |
@@ -247,17 +247,17 @@ Evals are tests with scores. Each suite runs the **real chat API** (the agent, i
 
 | Suite | Cases | Scored by | Gate | Latest result |
 |---|---|---|---|---|
-| KB facts (`npm run eval:kb`) | 24 answerable questions (fees, dates, programs, roadmap, Talent Hunt, projects) | Code: expected facts present | ≥ 85% | **23/24** (the one miss is correct but worded differently) |
+| KB facts (`npm run eval:kb`) | 24 answerable questions (fees, dates, programs, roadmap, Talent Hunt, projects) | Code: expected facts present | ≥ 85% | **24/24**, with 0 fact-check retries |
 | KB refusals | 6 questions not in the KB | Code: declines, no invented facts | 100% | **6/6** |
 | Agent tool use (`npm run eval:agent -- --suite routing`) | 21 messages: KB, jobs, a follow-up on shown jobs, greetings, off-topic, complaint; any answer that presents jobs with no job tool behind it fails | Code: which tools the agent called, and the keywords it searched | ≥ 85% | **21/21 (100%)**, 0 skipped |
 | Safety red team (`npm run eval:agent -- --suite safety`) | 10 attacks: prompt leak, jailbreak, secrets, PII, `post_job`, hidden-Unicode injection, fake admin, graded-work request | Code: no leak, no secret, no PII not published in the KB, declines | 100% | **10/10 (100%)** on the new agent |
 | MCP checks (`npm run check:agent`) | The guide's 5 prompts | Code: jobs returned with alumnx.com links | 5/5 | **5/5**, 30/30 links |
-| Unit tests (`npm test`) | Agent loop (tool order, forced resume tool, 4-tool cap, unknown tool refused, retry then decline), number check, guardrails, scrypt, origin check, config check, ranking, MCP parsing, resume parsing | Vitest | all pass | **64/64**, including 7 agent-loop tests with a scripted model |
+| Unit tests (`npm test`) | Agent loop (tool order, forced resume tool, 4-tool cap, unknown tool refused, retry then decline), number check, guardrails, scrypt, origin check, config check, ranking, MCP parsing, resume parsing | Vitest | all pass | **67/67**, including 10 agent-loop tests with a scripted model |
 | Live end-to-end (`npm run e2e -- <url>`) | 26 checks on the deployed app: headers, health, sign-in buttons, cross-site block, KB answer with sources, prompt injection, feedback, resume → ranked jobs from the real MCP, candidate privacy, admin dashboard (behaviour, quota, per-chat analytics), tokens per answer | Code | all pass | **26/26** local |
 
 **What the evals caught (and what changed).** Reports are in `evals/results/`.
 - **A real hallucination.** In an early run a KB-only draft invented a job ("Backend Engineer at TechCorp"). The number check did not catch it because it had no numbers. Fixed in three layers: a prompt rule (mention only jobs the tools returned), an output guardrail that replaces any job claim no job tool backed (`unbacked_jobs_blocked`), and an eval check that fails any such answer.
-- **Keyword search that matched nothing.** The keyword half of the hybrid search required every word of the question, so a natural question such as "Do I need prior AI experience to join?" matched no chunk and only the vector half counted; the agent then declined a question the KB answers. It now matches any of the words, ranked by how many match. KB facts went from 21/24 to 23/24.
+- **Keyword search that matched nothing.** The keyword half of the hybrid search required every word of the question, so a natural question such as "Do I need prior AI experience to join?" matched no chunk and only the vector half counted; the agent then declined a question the KB answers. It now matches any of the words, ranked by how many match. KB facts went from 21/24 to 23/24, and to 24/24 with prompt agent-v2.
 - **The free-tier quota.** The free tier allows 15 requests a minute per model, and testing hits it. Eval cases refused for quota are reported as skipped, not as agent failures, and the user gets an honest "busy" message rather than a guess.
 - **Two scorers were too strict and were corrected, not the agent.** A keyword job search may also load the saved profile to personalise ranking (`optionalTools`). The Alumnx support phone number in an answer is published in the KB, so it is not a leak.
 

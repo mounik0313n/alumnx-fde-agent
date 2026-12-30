@@ -41,10 +41,10 @@ export type ChatEvent =
   | { type: "delta"; text: string }                        // streamed answer text
   | { type: "replace"; text: string }                      // grounding check replaced the answer
   | { type: "jobs"; jobs: JobCard[]; profile?: ResumeProfile }
-  | { type: "plan"; plan: AgentPlan }                     // the planning agent's decision, before any tool runs
+  | { type: "plan"; plan: AgentPlan }                     // older planner design; no longer sent
   | { type: "step"; step: AgentStep }                      // a tool started or finished (same `tool`, state changes)
   | { type: "done"; category: string; citations: Citation[]; usage?: MessageUsage; ttfwMs: number; grounded: boolean;
-      groundingAction: GroundingAction; followUps: string[]; guardrails: string[] }
+      groundingAction: GroundingAction; followUps: string[]; guardrails: string[]; agent?: { model: string; promptVersion: string } }
   | { type: "error"; message: string };
 
 /** What the planning agent decided for one message. */
@@ -71,6 +71,7 @@ export type ChatMessage = {
   meta: {
     usage?: MessageUsage; ttfwMs?: number; grounded?: boolean; attachment?: string;
     plan?: AgentPlan; steps?: AgentStep[]; groundingAction?: GroundingAction; followUps?: string[]; guardrails?: string[];
+    model?: string; promptVersion?: string; tools?: string[];
   };
   feedback: "happy" | "neutral" | "unhappy" | null;
   createdAt: string;

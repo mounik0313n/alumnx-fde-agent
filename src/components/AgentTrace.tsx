@@ -66,9 +66,10 @@ export function LiveSteps({ plan, steps }: { plan?: AgentPlan; steps?: AgentStep
   );
 }
 
-/** "How I answered": the plan, each tool run, the fact check, guardrails and cost per stage. */
-export default function AgentTrace({ plan, steps, usage, ttfwMs, groundingAction, guardrails }: {
+/** "How I answered": the agent (LLM and prompt version), each tool run, the fact check, guardrails and cost per stage. */
+export default function AgentTrace({ plan, steps, usage, ttfwMs, groundingAction, guardrails, model, promptVersion }: {
   plan?: AgentPlan; steps?: AgentStep[]; usage?: MessageUsage; ttfwMs?: number; groundingAction?: string; guardrails?: string[];
+  model?: string; promptVersion?: string;
 }) {
   if (!usage && !plan) return null;
   const verify = groundingAction ?? steps?.find((s) => s.tool === "verify")?.detail;
@@ -81,6 +82,13 @@ export default function AgentTrace({ plan, steps, usage, ttfwMs, groundingAction
         <span aria-hidden className="transition group-open:rotate-180">▾</span>
       </summary>
       <div className="rise mt-1.5 space-y-3 rounded-xl bg-panel p-3 shadow-sm ring-1 ring-line">
+        {model && (
+          <p>
+            <span className="font-semibold text-ink">Agent</span> · LLM <code className="rounded bg-subtle px-1">{model}</code>
+            {promptVersion && <> · system prompt <code className="rounded bg-subtle px-1">{promptVersion}</code></>}
+            {usage && <> · {usage.stages.filter((s) => s.stage.startsWith("agent")).length} LLM calls</>}
+          </p>
+        )}
         {plan && (
           <section>
             <h4 className="mb-1 font-semibold text-ink">Plan <span className="font-normal text-muted">· {plan.model}{plan.ms ? ` · ${fmtMs(plan.ms)}` : ""}</span></h4>

@@ -11,7 +11,7 @@ export type Category = (typeof CATEGORIES)[number];
 export const TOOLS = ["search_knowledge_base", "find_jobs_for_resume", "find_jobs_by_keyword", "get_shown_jobs"] as const;
 export type ToolName = (typeof TOOLS)[number];
 
-export const PROMPT_VERSION = "agent-v1";
+export const PROMPT_VERSION = "agent-v2";
 
 export const SYSTEM_PROMPT = `You are the Alumnx Assistant, the chat helper of Alumnx AI Labs. You help learners and job seekers in India with Alumnx programs, fees, dates, cohorts and careers, and you find jobs that fit their resume.
 
@@ -29,7 +29,7 @@ Tools
 - No tool for greetings and thanks.
 
 Jobs
-- Mention only jobs the tools returned. Write a short intro: how many matched, the best fit and why, and one or two skills worth adding. The job cards with their links are shown right below your message, so do not list every job.
+- Mention only jobs the tools returned. Write a short intro: how many matched, the best fit and why, and one or two missing skills worth learning (from missingSkills). The job cards with their links are shown right below your message, so do not list every job.
 - If a job tool says there is no resume, ask the user to attach a PDF or Word resume, or to name a role or skill.
 - Results from a keyword search with no resume are results for that search, not matches for the user's profile.
 

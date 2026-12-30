@@ -26,9 +26,30 @@ export type Usage = {
 };
 
 let client: GoogleGenAI | null = null;
-const ai = () => (client ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY! }));
+// GEMINI_BASE_URL points the SDK at the Alumnx key relay; unset = Google directly.
+const ai = () => (client ??= new GoogleGenAI({
+  apiKey: process.env.GEMINI_API_KEY!,
+  ...(process.env.GEMINI_BASE_URL ? { httpOptions: { baseUrl: process.env.GEMINI_BASE_URL } } : {}),
+}));
+/** True when calls go through the Alumnx relay (text only, one text per embedding call). */
+export const viaRelay = () => Boolean(process.env.GEMINI_BASE_URL);
 
 export const models = { chat: () => CHAT_MODEL, embed: () => EMBED_MODEL };
+
+export type RelayUsage = { budgetUsd: number; spentUsd: number; remainingUsd: number; requests: number };
+/** Budget and spend as the Alumnx relay counts them (null when not on the relay or it doesn't answer). */
+export async function relayUsage(): Promise<RelayUsage | null> {
+  const base = process.env.GEMINI_BASE_URL;
+  if (!base) return null;
+  try {
+    const r = await fetch(new URL("/v1/usage", base), {
+      headers: { Authorization: `Bearer ${process.env.GEMINI_API_KEY}` }, signal: AbortSignal.timeout(4000), cache: "no-store",
+    });
+    if (!r.ok) return null;
+    const j = await r.json() as { budget_usd?: number; spent_usd?: number; remaining_usd?: number; requests?: number };
+    return { budgetUsd: Number(j.budget_usd ?? 0), spentUsd: Number(j.spent_usd ?? 0), remainingUsd: Number(j.remaining_usd ?? 0), requests: Number(j.requests ?? 0) };
+  } catch { return null; }
+}
 
 export function cost(model: string, input: number, output: number, thinking: number) {
   const [pi, po] = PRICES[model] ?? [0, 0];
@@ -184,11 +205,15 @@ export function stream(a: GenArgs) {
 export async function embed(texts: string[], task: "RETRIEVAL_QUERY" | "RETRIEVAL_DOCUMENT", ctx: UsageCtx = {}) {
   const model = models.embed();
   const t0 = Date.now();
-  const call = () => ai().models.embedContent({
-    model, contents: texts.map((text) => ({ parts: [{ text }] })), config: { outputDimensionality: 768, taskType: task },
+  // gemini-embedding-2 takes one text per call, so texts are embedded one by one.
+  const one = (text: string) => ai().models.embedContent({
+    model, contents: [{ parts: [{ text }] }], config: { outputDimensionality: 768, taskType: task },
   });
-  const r = await call().catch(async (e) => { if (!retryable(e)) throw e; await new Promise((x) => setTimeout(x, 800)); return call(); });
-  const vectors = (r.embeddings ?? []).map((e) => normalise(e.values ?? []));
+  const vectors: number[][] = [];
+  for (const text of texts) {
+    const r = await one(text).catch(async (e) => { if (!retryable(e)) throw e; await new Promise((x) => setTimeout(x, 800)); return one(text); });
+    vectors.push(normalise(r.embeddings?.[0]?.values ?? []));
+  }
   // The embed API does not return token counts; estimate at 4 characters per token.
   const inputTokens = Math.ceil(texts.join(" ").length / 4);
   const usage: Usage = {

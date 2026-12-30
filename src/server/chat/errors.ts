@@ -11,6 +11,9 @@ function errorText(e: unknown, depth = 0): string {
 export function chatErrorMessage(e: unknown): string {
   if (e instanceof UserFacingError) return e.message;
   const t = errorText(e);
+  if (/monthly budget/i.test(t)) {
+    return "The assistant has used this month's AI budget. It is back on the 1st. Sorry about that.";
+  }
   if (/PerDay|per day/i.test(t)) {
     return "The assistant has used today's AI limit. It is back after midnight US Pacific time (1:30 pm IST). Sorry about that.";
   }

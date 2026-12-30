@@ -203,7 +203,8 @@ Or with Docker: `docker compose up --build`.
 
 | Variable | Purpose |
 |---|---|
-| `GEMINI_API_KEY` | Gemini API key |
+| `GEMINI_API_KEY` | Gemini API key (the Alumnx-issued key) |
+| `GEMINI_BASE_URL` | Alumnx key relay address; leave empty for a Google AI Studio key |
 | `ALUMNX_MCP_URL` | Your Alumnx Jobs MCP link (keep it private) |
 | `DATABASE_URL`, `DATABASE_URL_UNPOOLED` | Neon Postgres |
 | `SESSION_SECRET` | Signs session cookies |
@@ -251,7 +252,8 @@ assets/                   diagrams and screenshots
 
 ## Known limitations
 
-- The app runs on a free-tier Gemini key: 15 requests a minute and 500 a day. When the limit is hit, users see a message saying when it resets.
+- The app runs on the Alumnx-issued Gemini key, through their relay: 30 requests a minute and a small monthly budget. The admin Usage tab shows what is left. When a limit is hit, users see a message saying when it resets.
+- The relay takes text only, so a scanned (image-only) PDF resume gets a clear message asking for a text PDF or Word file.
 - A KB answer needs two model calls in a row (one to pick the tool, one to answer), so the first word takes about 2 seconds.
 - Jobs found by keyword search alone sometimes have no company name, because the portal does not return one.
 - The ranking weights are reasoned, not tuned on labelled data.

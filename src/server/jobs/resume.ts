@@ -1,6 +1,6 @@
 import { extractText } from "unpdf";
 import mammoth from "mammoth";
-import { generate, models, type Usage, type UsageCtx } from "@/server/llm/gemini";
+import { generate, models, viaRelay, type Usage, type UsageCtx } from "@/server/llm/gemini";
 import { UserFacingError, type ResumeProfile, type StageUsage } from "@/server/types";
 
 export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
@@ -56,6 +56,9 @@ export async function extractResumeText(file: File, ctx: UsageCtx = {}, usages?:
   text = text.replace(/\u0000/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
   if (text.length < MIN_RESUME_CHARS && kind === "pdf") {
     // No text layer: probably a scan or a photo saved as PDF.
+    if (viaRelay()) {
+      throw new UserFacingError("This PDF looks scanned, so it has no text I can read. Please upload a PDF with selectable text or a Word (.docx) file.");
+    }
     text = (await readScannedPdf(bytes, ctx, usages).catch(() => "")).replace(/[ \t]+/g, " ").trim();
   }
   if (text.length < MIN_RESUME_CHARS) {

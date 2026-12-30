@@ -1,5 +1,5 @@
 name: E2E (live)
-# Walks the live app as a judge would, after every deploy of main and once a day:
+# Walks the live app as a judge would, after every deploy of main (no daily run: it would spend the Alumnx key budget):
 # sign-in buttons, KB answer with sources, prompt injection, feedback, resume -> ranked jobs (real Alumnx MCP),
 # candidate privacy, admin dashboard (behaviour, quota, per-chat analytics). See scripts/checks/e2e.mts.
 # No secrets: it uses the one-click sample sign-in. It deletes the chats it creates.
@@ -14,8 +14,6 @@ on:
       url:
         description: Base URL to test
         default: https://alumnx-fde-agent.vercel.app
-  schedule:
-    - cron: "30 8 * * *" # 14:00 IST, just after the Gemini free-tier daily reset (08:00 UTC)
 permissions:
   contents: read
 concurrency:

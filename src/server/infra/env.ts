@@ -5,6 +5,7 @@ import { z } from "zod";
 const optionalNumber = z.coerce.number().positive().optional();
 export const envSchema = z.object({
   GEMINI_API_KEY: z.string().min(10, "missing"),
+  GEMINI_BASE_URL: z.url().optional(),
   ALUMNX_MCP_URL: z.url("must be the MCP link"),
   DATABASE_URL: z.string().startsWith("postgres", "must be a Postgres connection string"),
   SESSION_SECRET: z.string().min(16, "too short"),

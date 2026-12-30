@@ -9,6 +9,9 @@ describe("chatErrorMessage", () => {
   it("asks to retry in a minute for the per-minute limit", () => {
     expect(chatErrorMessage(new Error("429 RESOURCE_EXHAUSTED PerMinute"))).toMatch(/in a minute/);
   });
+  it("names the monthly budget when the Alumnx relay says it is used up", () => {
+    expect(chatErrorMessage(new Error("429 Monthly budget used up"))).toMatch(/this month's AI budget/);
+  });
   it("stays generic for anything else", () => {
     expect(chatErrorMessage(new Error("boom"))).toMatch(/Something went wrong/);
   });

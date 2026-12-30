@@ -1,4 +1,5 @@
 import { sql } from "@/server/infra/db";
+import { relayUsage, type RelayUsage } from "@/server/llm/gemini";
 
 // Admin dashboard: plain SQL against the core tables, read live on every request.
 
@@ -47,6 +48,8 @@ export type DashboardData = {
   ops: {
     quota: { model: string; today: number; lastMinute: number; rpd: number | null; rpm: number | null }[];
     quotaResetsAt: string;
+    /** Alumnx key relay: monthly budget as the relay counts it. Null on a direct Google key. */
+    relay: RelayUsage | null;
     budget: { spentTodayUsd: number; topUserTodayUsd: number; capPerUserUsd: number };
     activeUsersToday: number;
     refusedRate: number | null;
@@ -81,6 +84,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
     from core.usage where created_at >= ${s}::timestamptz`) as { secs: number }[];
   const bucket: "hour" | "day" = range === "24h" || span.secs <= 2 * 86400 ? "hour" : "day";
 
+  const relayP = relayUsage();
   const [kpi, cats, human, ai, agree, byDay, byStage, byModel, convs, routes, guards, reports, gaps, byHour, quota, budget, worker, fallback,
     depth, users, firstIntent, transitions, funnel, sentTrend] = await Promise.all([
     sql`select
@@ -205,7 +209,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
 
   const limitsFor = (model: string) => model.includes("embedding")
     ? { rpd: null, rpm: null }
-    : { rpd: Number(process.env.GEMINI_RPD ?? 500), rpm: Number(process.env.GEMINI_RPM ?? 15) };
+    : { rpd: Number(process.env.GEMINI_RPD ?? 500), rpm: Number(process.env.GEMINI_RPM ?? (process.env.GEMINI_BASE_URL ? 30 : 15)) };
   const pt = new Date(new Date().toLocaleString("en-US", { timeZone: "America/Los_Angeles" }));
   const msToMidnightPt = (24 * 3600 - (pt.getHours() * 3600 + pt.getMinutes() * 60 + pt.getSeconds())) * 1000;
   const b = (budget[0] ?? {}) as Row;
@@ -260,6 +264,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
     ops: {
       quota: (quota as Row[]).map((r) => ({ model: String(r.model), today: n(r.today), lastMinute: n(r.last_minute), ...limitsFor(String(r.model)) })),
       quotaResetsAt: new Date(Date.now() + msToMidnightPt).toISOString(),
+      relay: await relayP,
       budget: { spentTodayUsd: n(b.spent), topUserTodayUsd: n(b.top_user), capPerUserUsd: Number(process.env.DAILY_BUDGET_USD ?? 0.25) },
       activeUsersToday: n(b.users),
       refusedRate: n(fb.total) ? n(fb.fb) / n(fb.total) : null,

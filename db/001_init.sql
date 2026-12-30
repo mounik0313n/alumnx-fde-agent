@@ -17,7 +17,7 @@ CREATE TABLE IF NOT EXISTS raw.events (
 );
 CREATE INDEX IF NOT EXISTS events_pending ON raw.events (created_at) WHERE processed_at IS NULL;
 
--- core: transactional tables. The dashboard reads these live (ADR-010).
+-- core: transactional tables. The dashboard reads these live.
 CREATE TABLE IF NOT EXISTS core.users (
   id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   username   text UNIQUE NOT NULL,

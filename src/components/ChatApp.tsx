@@ -186,7 +186,6 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
           case "delta": patch(aKey, (m) => ({ ...m, content: m.content + ev.text, status: undefined })); break;
           case "replace": patch(aKey, (m) => ({ ...m, content: ev.text })); break;
           case "jobs": patch(aKey, (m) => ({ ...m, jobs: ev.jobs })); break;
-          case "plan": patch(aKey, (m) => ({ ...m, meta: { ...m.meta, plan: ev.plan } })); break;
           case "step": patch(aKey, (m) => {
             const steps = [...(m.meta.steps ?? [])];
             const i = steps.findLastIndex((x) => x.tool === ev.step.tool && x.state === "start");
@@ -200,7 +199,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               // Citation markers are cut out mid-stream and can leave "word .": tidy the finished text.
               content: m.content.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1"),
               meta: { ...m.meta, usage: ev.usage, ttfwMs: ev.ttfwMs, grounded: ev.grounded,
-                groundingAction: ev.groundingAction, followUps: ev.followUps, guardrails: ev.guardrails,
+                groundingAction: ev.groundingAction, guardrails: ev.guardrails,
                 model: ev.agent?.model, promptVersion: ev.agent?.promptVersion },
             }));
             setTotalCost((c) => c + (ev.usage?.totalCostUsd ?? 0));
@@ -284,7 +283,6 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
   const shown = query.trim()
     ? conversations.filter((c) => (c.title || "").toLowerCase().includes(query.trim().toLowerCase()))
     : conversations;
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant")?.key;
 
   const activeTitle = activeId ? conversations.find((c) => c.id === activeId)?.title ?? title : "New chat";
 
@@ -432,8 +430,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               </div>
             )}
             {messages.map((m) => (
-              <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} onReport={reportMessage} onAsk={(q) => send(q)} showDetails={showDetails}
-                showFollowUps={m.key === lastAssistant && !sending} />
+              <MessageBubble key={m.key} m={m} onFeedback={sendFeedback} onReport={reportMessage} showDetails={showDetails} />
             ))}
             <div ref={bottomRef} />
           </div>

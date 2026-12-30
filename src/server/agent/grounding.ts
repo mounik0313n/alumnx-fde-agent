@@ -1,4 +1,4 @@
-// Grounding check (ADR-008, ADR-012): every cited chunk must have been retrieved, and every
+// Grounding check: every cited chunk must have been retrieved, and every
 // number, date, amount, percentage and email in the answer must appear in the cited text.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -44,9 +44,9 @@ export function extractFacts(text: string): Set<string> {
 export type GroundingResult = { ok: boolean; badCitations: string[]; missingFacts: string[] };
 
 /**
- * @param answer   the composer's answer (citation markers removed or not, either works)
+ * @param answer   the model's answer (citation markers removed or not, either works)
  * @param cited    chunk ids the answer cites
- * @param retrieved map of chunk id -> text that was actually given to the composer
+ * @param retrieved map of chunk id -> text that was actually given to the model
  * @param extraTrusted other text the answer may quote numbers from (the user's own message, job data)
  */
 export function checkGrounding(answer: string, cited: string[], retrieved: Map<string, string>, extraTrusted = ""): GroundingResult {

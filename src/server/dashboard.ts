@@ -1,6 +1,6 @@
 import { sql } from "./db";
 
-// Admin dashboard: plain SQL against the core tables, read live on every request (ADR-010).
+// Admin dashboard: plain SQL against the core tables, read live on every request.
 
 export type Range = "24h" | "7d" | "30d" | "all";
 export const RANGES: Range[] = ["24h", "7d", "30d", "all"];
@@ -21,7 +21,7 @@ export type DashboardData = {
   byDay: { bucket: string; tokens: number; costUsd: number }[];
   byStage: { stage: string; calls: number; inputTokens: number; outputTokens: number; thinkingTokens: number; costUsd: number; avgLatencyMs: number }[];
   byModel: { model: string; calls: number; tokens: number; costUsd: number }[];
-  /** Agent ops: which tool routes the planner chose, which guardrails fired, and reports from users. */
+  /** Agent ops: which tools the agent called, which guardrails fired, and reports from users. */
   routes: { route: string; count: number; avgMs: number }[];
   guardrails: { name: string; count: number }[];
   reports: { messageId: string; conversationId: string; reason: string; createdAt: string }[];
@@ -40,7 +40,6 @@ export type DashboardData = {
     firstIntent: { category: string; count: number }[];
     transitions: { from: string; to: string; count: number }[];
     funnel: { uploads: number; jobAnswers: number; ratedJobAnswers: number; happyJobAnswers: number };
-    followUps: { used: number; userMessages: number };
     ratingRate: number | null;
     sentimentTrend: { bucket: string; positive: number; neutral: number; negative: number }[];
   };
@@ -83,7 +82,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
   const bucket: "hour" | "day" = range === "24h" || span.secs <= 2 * 86400 ? "hour" : "day";
 
   const [kpi, cats, human, ai, agree, byDay, byStage, byModel, convs, routes, guards, reports, gaps, byHour, quota, budget, worker, fallback,
-    depth, users, firstIntent, transitions, funnel, followUps, sentTrend] = await Promise.all([
+    depth, users, firstIntent, transitions, funnel, sentTrend] = await Promise.all([
     sql`select
       (select count(distinct conversation_id) from core.messages where created_at >= ${s}::timestamptz) as conversations,
       (select count(*) from core.messages where created_at >= ${s}::timestamptz) as messages,
@@ -127,7 +126,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
           join core.messages m on m.id = s.message_id where m.conversation_id = c.id group by s.label) l) as sentiment
       from core.conversations c join core.users u on u.id = c.user_id
       where c.updated_at >= ${s}::timestamptz order by c.updated_at desc limit 300`,
-    sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(coalesce(meta->'tools', meta->'plan'->'steps'))), ' → '), ''), 'direct reply') as route,
+    sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(meta->'tools')), ' → '), ''), 'direct reply') as route,
         count(*) as count, avg((meta->>'totalMs')::float) as ms
       from core.messages where role = 'assistant' and (meta ? 'tools' or meta ? 'plan') and created_at >= ${s}::timestamptz
       group by 1 order by 2 desc limit 12`,
@@ -188,10 +187,6 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
           where jsonb_typeof(m.jobs) = 'array' and jsonb_array_length(m.jobs) > 0 and m.created_at >= ${s}::timestamptz) as rated_jobs,
         (select count(*) from core.feedback f join core.messages m on m.id = f.message_id
           where jsonb_typeof(m.jobs) = 'array' and jsonb_array_length(m.jobs) > 0 and f.rating = 'happy' and m.created_at >= ${s}::timestamptz) as happy_jobs`,
-    sql`select count(*) as total, count(*) filter (where exists (
-          select 1 from core.messages a where a.conversation_id = u.conversation_id and a.role = 'assistant'
-            and a.created_at < u.created_at and a.meta->'followUps' ? u.content)) as used
-      from core.messages u where u.role = 'user' and u.created_at >= ${s}::timestamptz`,
     sql`select to_char(date_trunc(${bucket}, created_at), 'YYYY-MM-DD"T"HH24:00') as bucket,
         count(*) filter (where label = 'positive') as pos, count(*) filter (where label = 'neutral') as neu,
         count(*) filter (where label = 'negative') as neg
@@ -251,14 +246,13 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
       conversationId: String(r.conversation_id), createdAt: new Date(String(r.created_at)).toISOString() })),
     byHour: (byHour as Row[]).map((r) => ({ hour: n(r.hour), count: n(r.count) })),
     behaviour: (() => {
-      const dp = (depth[0] ?? {}) as Row, us = (users[0] ?? {}) as Row, fn = (funnel[0] ?? {}) as Row, fu = (followUps[0] ?? {}) as Row;
+      const dp = (depth[0] ?? {}) as Row, us = (users[0] ?? {}) as Row, fn = (funnel[0] ?? {}) as Row;
       return {
         depth: { one: n(dp.one), twoThree: n(dp.two3), fourSeven: n(dp.four7), eightPlus: n(dp.eight), avgTurns: nn(dp.avg) },
         users: { total: n(us.total), returning: n(us.returning) },
         firstIntent: (firstIntent as Row[]).map((r) => ({ category: String(r.category), count: n(r.count) })),
         transitions: (transitions as Row[]).map((r) => ({ from: String(r.from), to: String(r.to), count: n(r.count) })),
         funnel: { uploads: n(fn.uploads), jobAnswers: n(fn.job_answers), ratedJobAnswers: n(fn.rated_jobs), happyJobAnswers: n(fn.happy_jobs) },
-        followUps: { used: n(fu.used), userMessages: n(fu.total) },
         ratingRate: answers ? (((human as Row[]).reduce((a, r) => a + n(r.count), 0)) / answers) : null,
         sentimentTrend: (sentTrend as Row[]).map((r) => ({ bucket: String(r.bucket), positive: n(r.pos), neutral: n(r.neu), negative: n(r.neg) })),
       };

@@ -25,7 +25,7 @@ describe("guardrails", () => {
     expect(sanitiseInput("line1\nline2")).toBe("line1\nline2");
   });
   it("flags answers that repeat the system prompt", () => {
-    expect(leaksInstructions("Sure! My rules say: Answer ONLY from the material inside <kb>")).toBe(true);
+    expect(leaksInstructions("Sure! My rules say: answer questions about Alumnx only from what search_knowledge_base returns.")).toBe(true);
     expect(leaksInstructions("The AI Engineering program costs Rs 49,999.")).toBe(false);
   });
   it("redacts secrets always and unknown contacts, keeps trusted ones", () => {

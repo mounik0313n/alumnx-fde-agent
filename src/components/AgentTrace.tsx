@@ -1,21 +1,13 @@
 "use client";
 
-import type { AgentPlan, AgentStep, MessageUsage } from "@/server/types";
+import type { AgentStep, MessageUsage } from "@/server/types";
 import { fmtInt, fmtMs, fmtUsd } from "./format";
 
 const TOOL: Record<string, { label: string; icon: string }> = {
-  plan: { label: "Plan", icon: "🧭" },
   search_knowledge_base: { label: "Knowledge Base", icon: "📚" },
   find_jobs_for_resume: { label: "Jobs for resume (MCP)", icon: "📄" },
   find_jobs_by_keyword: { label: "Jobs by keyword (MCP)", icon: "💼" },
   get_shown_jobs: { label: "Earlier jobs", icon: "🗂️" },
-  // older messages (planner design)
-  search_kb: { label: "Knowledge Base", icon: "📚" },
-  analyse_resume: { label: "Read resume", icon: "📄" },
-  get_profile: { label: "Saved profile", icon: "👤" },
-  find_jobs: { label: "Alumnx Jobs (MCP)", icon: "💼" },
-  recall_jobs: { label: "Earlier jobs", icon: "🗂️" },
-  compose: { label: "Write answer", icon: "✍️" },
   verify: { label: "Fact check", icon: "🛡️" },
 };
 const label = (t: string) => TOOL[t] ?? { label: t, icon: "•" };
@@ -48,15 +40,10 @@ function StepIcon({ state }: { state: AgentStep["state"] }) {
 }
 
 /** Live chips while the agent works. */
-export function LiveSteps({ plan, steps }: { plan?: AgentPlan; steps?: AgentStep[] }) {
-  if (!plan && !steps?.length) return null;
+export function LiveSteps({ steps }: { steps?: AgentStep[] }) {
+  if (!steps?.length) return null;
   return (
     <div className="mt-1 flex flex-wrap gap-1" aria-live="polite">
-      {plan && (
-        <span className="rise inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] text-ink-2">
-          <span className="text-wa-teal">✓</span> {label("plan").icon} planned {plan.steps.length ? plan.steps.map((s) => label(s).label).join(" → ") : "a direct reply"}
-        </span>
-      )}
       {(steps ?? []).filter((s) => s.tool !== "verify").map((s, i) => (
         <span key={i} className="rise inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-[11px] text-ink-2">
           <StepIcon state={s.state} /> {label(s.tool).icon} {label(s.tool).label}{s.ms !== undefined && <span className="text-muted">· {fmtMs(s.ms)}</span>}
@@ -67,11 +54,11 @@ export function LiveSteps({ plan, steps }: { plan?: AgentPlan; steps?: AgentStep
 }
 
 /** "How I answered": the agent (LLM and prompt version), each tool run, the fact check, guardrails and cost per stage. */
-export default function AgentTrace({ plan, steps, usage, ttfwMs, groundingAction, guardrails, model, promptVersion }: {
-  plan?: AgentPlan; steps?: AgentStep[]; usage?: MessageUsage; ttfwMs?: number; groundingAction?: string; guardrails?: string[];
+export default function AgentTrace({ steps, usage, ttfwMs, groundingAction, guardrails, model, promptVersion }: {
+  steps?: AgentStep[]; usage?: MessageUsage; ttfwMs?: number; groundingAction?: string; guardrails?: string[];
   model?: string; promptVersion?: string;
 }) {
-  if (!usage && !plan) return null;
+  if (!usage) return null;
   const verify = groundingAction ?? steps?.find((s) => s.tool === "verify")?.detail;
   return (
     <details className="group text-xs text-ink-2">
@@ -88,15 +75,6 @@ export default function AgentTrace({ plan, steps, usage, ttfwMs, groundingAction
             {promptVersion && <> · system prompt <code className="rounded bg-subtle px-1">{promptVersion}</code></>}
             {usage && <> · {usage.stages.filter((s) => s.stage.startsWith("agent")).length} LLM calls</>}
           </p>
-        )}
-        {plan && (
-          <section>
-            <h4 className="mb-1 font-semibold text-ink">Plan <span className="font-normal text-muted">· {plan.model}{plan.ms ? ` · ${fmtMs(plan.ms)}` : ""}</span></h4>
-            <p>
-              Question type <code className="rounded bg-subtle px-1">{plan.category}</code>
-              {plan.jobQuery && <> · job search for <code className="rounded bg-subtle px-1">{plan.jobQuery}</code></>}
-            </p>
-          </section>
         )}
         {steps && steps.length > 0 && (
           <section>

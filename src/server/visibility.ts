@@ -9,15 +9,15 @@ export const isAdmin = (s: Session) => s.role === "admin";
 
 export function eventFor(s: Session, e: ChatEvent): ChatEvent | null {
   if (isAdmin(s)) return e;
-  if (e.type === "plan" || e.type === "step") return null;
+  if (e.type === "step") return null;
   if (e.type === "done") return { ...e, usage: undefined, guardrails: [], category: "", agent: undefined };
   return e;
 }
 
 export function messageFor(s: Session, m: ChatMessage): ChatMessage {
   if (isAdmin(s)) return m;
-  const { attachment, groundingAction, followUps, grounded } = m.meta ?? {};
-  return { ...m, category: null, meta: { attachment, groundingAction, followUps, grounded } };
+  const { attachment, groundingAction, grounded } = m.meta ?? {};
+  return { ...m, category: null, meta: { attachment, groundingAction, grounded } };
 }
 
 export function summaryFor(s: Session, c: ConversationSummary): ConversationSummary {

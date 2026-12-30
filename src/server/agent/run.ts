@@ -293,6 +293,6 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     sql`insert into raw.events (type, payload) values ('message.created', ${JSON.stringify({ conversationId, userMessageId, assistantMessageId, turn })})`,
   ]);
   outcome.value = { conversationId, userMessageId, assistantMessageId, turn };
-  yield { type: "done", category: "", citations, usage, ttfwMs, grounded: groundingAction !== "refused", groundingAction, followUps: [], guardrails,
+  yield { type: "done", category: "", citations, usage, ttfwMs, grounded: groundingAction !== "refused", groundingAction, guardrails,
     agent: { model: models.chat(), promptVersion: PROMPT_VERSION } };
 }

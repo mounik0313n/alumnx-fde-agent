@@ -19,12 +19,10 @@ function time(iso: string) {
   return new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 }
 
-export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFollowUps, showDetails }: {
+export default function MessageBubble({ m, onFeedback, onReport, showDetails }: {
   m: UIMessage;
   onFeedback: (m: UIMessage, r: Rating) => void;
   onReport: (m: UIMessage, reason: string) => Promise<boolean>;
-  onAsk: (text: string) => void;
-  showFollowUps: boolean;
   showDetails: boolean;
 }) {
   const [copied, setCopied] = useState(false);
@@ -53,7 +51,6 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
 
   const meta = m.meta ?? {};
   const canRate = !m.pending && !m.error && !m.id.startsWith("tmp-");
-  const followUps = meta.followUps ?? [];
 
   async function copy() {
     try { await navigator.clipboard.writeText(m.content); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* no clipboard */ }
@@ -78,7 +75,7 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
                 </span>
                 <span>{m.status || "Typing…"}</span>
               </div>
-              {showDetails && <LiveSteps plan={meta.plan} steps={meta.steps} />}
+              {showDetails && <LiveSteps steps={meta.steps} />}
             </div>
           )}
           {m.error && <p role="alert" className="mt-1 rounded-md bg-red-50 px-2 py-1 text-sm text-red-700 dark:bg-red-900/30 dark:text-red-200">{m.error}</p>}
@@ -153,21 +150,11 @@ export default function MessageBubble({ m, onFeedback, onReport, onAsk, showFoll
 
         {showDetails && !m.pending && (
           <div className="px-1">
-            <AgentTrace plan={meta.plan} steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs} model={meta.model} promptVersion={meta.promptVersion}
+            <AgentTrace steps={meta.steps} usage={meta.usage} ttfwMs={meta.ttfwMs} model={meta.model} promptVersion={meta.promptVersion}
               groundingAction={meta.groundingAction} guardrails={meta.guardrails} />
           </div>
         )}
 
-        {showFollowUps && followUps.length > 0 && (
-          <div className="flex flex-wrap gap-1.5 px-1 pt-0.5" aria-label="Suggested questions">
-            {followUps.map((q) => (
-              <button key={q} type="button" onClick={() => onAsk(q)}
-                className="rise rounded-full bg-panel/70 px-3.5 py-1.5 text-[13px] text-ink-2 ring-1 ring-line transition hover:bg-ink hover:text-app hover:ring-ink">
-                {q}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );

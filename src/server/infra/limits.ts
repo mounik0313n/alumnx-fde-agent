@@ -8,7 +8,8 @@ const USER_CAP = "Today's usage limit for this account is reached. It resets at 
 const ALL_CAP = "The assistant has reached today's overall usage limit. It resets at midnight IST.";
 
 /** Rate limit and daily cost budgets: Upstash Redis when configured (one round trip), else Postgres. */
-export async function checkLimits(userId: string) {
+/** The shared demo admin is one account for every judge, so it skips the per-account cap (the global cap still applies). */
+export async function checkLimits(userId: string, role: "user" | "admin" = "user") {
   if (process.env.SKIP_LIMITS === "1") return; // eval scripts only, never set in the app
   const userBudget = Number(process.env.DAILY_BUDGET_USD ?? 0.25);
   // Global cap: guest accounts are free to create, so the whole app also has a daily ceiling.
@@ -19,7 +20,7 @@ export async function checkLimits(userId: string) {
     try {
       const [{ success }, spent] = await Promise.all([rl.limit(userId), spendToday(userId)]);
       if (!success) throw new UserFacingError(BUSY);
-      if (spent.user >= userBudget) throw new UserFacingError(USER_CAP);
+      if (role !== "admin" && spent.user >= userBudget) throw new UserFacingError(USER_CAP);
       if (spent.all >= globalBudget) throw new UserFacingError(ALL_CAP);
       return;
     } catch (e) {
@@ -38,7 +39,7 @@ export async function checkLimits(userId: string) {
         where created_at > date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata') as all_spent`) as
     { recent: number; spent: number; all_spent: number }[];
   if (r.recent >= PER_MINUTE) throw new UserFacingError(BUSY);
-  if (r.spent >= userBudget) throw new UserFacingError(USER_CAP);
+  if (role !== "admin" && r.spent >= userBudget) throw new UserFacingError(USER_CAP);
   if (r.all_spent >= globalBudget) throw new UserFacingError(ALL_CAP);
 }
 

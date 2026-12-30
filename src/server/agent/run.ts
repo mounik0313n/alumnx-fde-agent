@@ -49,7 +49,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   // Limits and conversation in parallel (each Neon call is a round trip).
   let conversationId = input.conversationId;
   const [, convRows] = await Promise.all([
-    checkLimits(session.userId),
+    checkLimits(session.userId, session.role),
     conversationId
       ? sql`select summary from core.conversations where id = ${conversationId} and user_id = ${session.userId}`
       : sql`insert into core.conversations (user_id, title) values (${session.userId},

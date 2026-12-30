@@ -1,3 +1,4 @@
+import { chatErrorMessage } from "@/server/chat-error";
 import { eventFor } from "@/server/visibility";
 import { sameOrigin } from "@/server/security";
 import { after } from "next/server";
@@ -33,10 +34,7 @@ export async function POST(req: Request) {
         for await (const e of runChat(input, outcome)) { const out = eventFor(session, e); if (out) send(out); }
       } catch (e) {
         console.error("chat failed", e);
-        const busy = /429|RESOURCE_EXHAUSTED|quota/i.test(String((e as Error)?.message ?? e));
-        send({ type: "error", message: e instanceof UserFacingError ? e.message
-          : busy ? "The assistant is very busy right now (AI usage limit reached). Please try again in a minute."
-          : "Something went wrong on our side. Please try again." });
+        send({ type: "error", message: chatErrorMessage(e) });
       } finally {
         controller.close();
       }

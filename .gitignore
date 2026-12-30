@@ -1,33 +1,33 @@
-# dependencies
+# dependencies and build output
 /node_modules
-# next.js
 /.next/
 /out/
 /build
 /coverage
 *.tsbuildinfo
 next-env.d.ts
-# env files: only the example is committed
+
+# secrets: only the example is committed
 .env*
 !.env.example
-# vercel
-.vercel
-# misc
-.DS_Store
 *.pem
-npm-debug.log*
-# local eval output
-/eval-results/
 
-# local test leftovers
-*.tmp
-*.log
-
-# local editor and agent settings
-.claude/
-
+# platform and editor
 .vercel
-.env*
+.claude/
+.DS_Store
 
-# personal reference notes (kept locally, not published)
+# logs and local leftovers
+npm-debug.log*
+*.log
+*.tmp
+
+# local only: notes, eval reports, scratch scripts, starter files
 /docs/
+/eval-results/
+/evals/results/
+/scripts/.*
+/scripts/smoke-events.mts
+/AGENTS.md
+/public/*.svg
+/knowledge-base/about-alumnx.txt

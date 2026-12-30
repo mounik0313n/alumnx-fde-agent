@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/server/auth";
 import { getConversationDetail } from "@/server/dashboard";
 import { fmtInt, fmtMs, fmtUsd } from "@/components/format";
+import Markdown from "@/components/Markdown";
 
 const RATING: Record<string, string> = { happy: "😊 Happy", neutral: "😐 Neutral", unhappy: "🙁 Not happy" };
 
@@ -50,7 +51,9 @@ export default async function ConversationDrilldown({ params }: { params: Promis
                   </span>
                 )}
               </div>
-              <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>
+              {m.role === "assistant"
+                ? <div className="break-words text-[15px] leading-relaxed"><Markdown text={m.content} /></div>
+                : <p className="whitespace-pre-wrap break-words text-[15px] leading-relaxed">{m.content}</p>}
               {m.feedback?.comment && <p className="mt-2 text-sm italic opacity-80">“{m.feedback.comment}”</p>}
               {m.stages.length > 0 && (
                 <div className="mt-3 overflow-x-auto">

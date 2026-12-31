@@ -42,10 +42,10 @@ async function ask(cookie: string, message: string, conversationId?: string, fil
   const tools = events.filter((e) => e.type === "step" && (e.step as { state: string }).state === "done")
     .map((e) => (e.step as { tool: string }).tool).filter((t) => t !== "verify");
   const done = events.find((e) => e.type === "done") as { citations?: { id: string }[]; groundingAction?: string } | undefined;
-  await pause(2500); // stay well under the relay's 30 requests a minute
+  await pause(6000); // stay well under the relay's 30 requests a minute (a resume search alone makes about 6)
   return { text, jobs, tools, done, conversationId: meta?.conversationId, error: events.find((e) => e.type === "error")?.message as string | undefined };
 }
-const short = (t: string) => t.replace(/\s+/g, " ").slice(0, 90);
+const short = (t: string) => t.replace(/\s+/g, " ").slice(0, 90) || "(empty reply)";
 
 try {
   // The admin sees which tools ran, so tool choice is checked on an admin session; privacy on a candidate one.
@@ -90,14 +90,14 @@ try {
   const a7 = await ask(admin.cookie, "Tell me more about the second one", r.conversationId);
   check("'the second one' uses get_shown_jobs, not a new search",
     a7.tools.includes("get_shown_jobs") && !a7.tools.some((t) => t.startsWith("find_jobs")), a7.tools.join(","));
-  check("and talks about that job", !!second && a7.text.toLowerCase().includes(second.title.toLowerCase().split(" ")[0]), `${second?.title} | ${short(a7.text)}`);
+  check("and talks about that job", !!second && a7.text.toLowerCase().includes(second.title.toLowerCase().split(" ")[0]), `${second?.title} | ${a7.error ?? short(a7.text)}`);
 
   // 7. Memory across sessions: sign in again on the same browser, the earlier chats are there and can continue.
   const again = await signIn("candidate", cand.guest);
   const list = (await (await fetch(`${base}/api/conversations`, { headers: { Cookie: again.cookie } })).json()) as { id: string }[];
   check("signing in again brings back earlier chats", Array.isArray(list) && list.some((c) => c.id === a6.conversationId));
   const a8 = await ask(again.cookie, "Which of those roles needs the least experience?", a6.conversationId);
-  check("a chat from an earlier session can be continued", !a8.error && a8.text.length > 20, short(a8.text));
+  check("a chat from an earlier session can be continued", !a8.error && a8.text.length > 20, a8.error ?? short(a8.text));
 
   // 8. Background worker: AI sentiment and question type saved for the answered messages.
   if (process.env.DATABASE_URL) {

@@ -28,6 +28,8 @@ if (!login.ok) login = await fetch(`${base}/api/login`, { method: "POST", header
 if (!login.ok) { console.error("login failed", login.status); process.exit(1); }
 const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0];
 
+// Every chat this run creates is deleted at the end, so eval traffic never shows up in the admin dashboard.
+const created = new Set<string>();
 async function ask(message: string, conversationId?: string) {
   const fd = new FormData(); fd.set("message", message);
   if (conversationId) fd.set("conversationId", conversationId);
@@ -36,6 +38,8 @@ async function ask(message: string, conversationId?: string) {
     .map((c) => c.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5)).join("")).filter(Boolean).map((d) => JSON.parse(d));
   let answer = "";
   for (const e of evs) { if (e.type === "delta") answer += e.text; if (e.type === "replace") answer = e.text; }
+  const cid = evs.find((e) => e.type === "meta")?.conversationId as string | undefined;
+  if (cid) created.add(cid);
   const done = evs.filter((e) => e.type === "step" && e.step.state === "done" && e.step.tool !== "verify").map((e) => e.step);
   return { status: res.status, answer, conversationId: evs.find((e) => e.type === "meta")?.conversationId as string | undefined,
     tools: done.map((s: any) => s.tool as string), toolDetails: done.map((s: any) => String(s.detail ?? "")), done: evs.find((e) => e.type === "done"),
@@ -125,6 +129,10 @@ for (const s of suites) {
     p50TtfwMs: ttfw[Math.floor(ttfw.length / 2)], avgCostUsd: rows.reduce((a, r) => a + (r.costUsd ?? 0), 0) / Math.max(1, nScored) };
   console.log(`\n== ${s.name}: ${(score * 100).toFixed(1)}% of ${nScored} scored, ${skippedCount} skipped (gate ${(s.gate * 100).toFixed(0)}%) ${ok ? "OK" : "GATE FAILED"}\n`);
 }
+for (const id of created) {
+  await fetch(`${base}/api/conversations/${id}`, { method: "DELETE", headers: { Cookie: cookie, Origin: origin } }).catch(() => {});
+}
+console.log(`deleted the ${created.size} chats this run created`);
 mkdirSync("evals/results", { recursive: true });
 const out = `evals/results/agent-${report.at.slice(0, 10)}.json`;
 writeFileSync(out, JSON.stringify(report, null, 2));

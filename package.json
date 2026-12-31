@@ -18,6 +18,7 @@
     "hash:password": "tsx --env-file=.env.local scripts/setup/hash-password.mts",
     "user:add": "tsx --env-file=.env.local scripts/setup/add-user.mts",
     "e2e": "tsx scripts/checks/e2e.mts",
+    "e2e:flows": "tsx --env-file=.env.local scripts/checks/flows.mts",
     "qstash:schedule": "tsx --env-file=.env.local scripts/setup/qstash-schedule.mts"
   },
   "dependencies": {

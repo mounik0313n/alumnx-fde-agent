@@ -24,7 +24,8 @@ const toStage = (u: Usage | StageUsage): StageUsage => ({
 // The model sometimes writes s3.0-0 for s3-0.
 const normId = (i: string) => i.trim().toLowerCase().replace(/^(s\d)\.0-/, "$1-");
 const MARKER = /\s?\[((?:s[0-9a-z.]+-\d+)(?:\s*,\s*s[0-9a-z.]+-\d+)*)\]/gi;
-const tidy = (t: string) => t.replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1");
+// Also drops malformed markers the model sometimes writes ("[s1.1]", "[s3]"), which are never real chunk ids.
+const tidy = (t: string) => t.replace(/\s?\[s\d[\d.]*\]/gi, "").replace(/[ \t]+([,.;:!?])/g, "$1").replace(/,([.!?])/g, "$1");
 const citedIn = (t: string) => {
   const ids = new Set<string>();
   t.replace(MARKER, (_, x: string) => { x.split(",").forEach((i) => ids.add(normId(i))); return ""; });
@@ -263,7 +264,11 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     try {
       if (Date.now() - t0 > RETRY_DEADLINE_MS) throw new Error("no time left for a retry");
       contents.push({ role: "model", parts: [{ text: answer || "(no answer)" }] });
-      contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again using only facts written in the tool results, citing their chunk ids, or say you don't have that information.` }] });
+      // Job answers have no chunk ids to cite: asking for them makes the model invent markers like [s1.1].
+      const how = jobsRan && !retrieved.size
+        ? "using only facts written in the job results, with no citation markers"
+        : "using only facts written in the tool results, citing their chunk ids,";
+      contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again ${how} or say you don't have that information.` }] });
       const again = yield* agent(false, 0, "agent_retry");
       const ids = citedIn(again);
       if (!problems(again, ids).length) { display = tidy(again.replace(MARKER, "")).trim(); cited = valid(ids); groundingAction = "retry_pass"; }

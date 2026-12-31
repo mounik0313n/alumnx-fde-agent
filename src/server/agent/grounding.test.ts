@@ -18,6 +18,8 @@ describe("extractFacts", () => {
     expect(extractFacts("a live 6-week program").has("u:6-week")).toBe(true);
     expect(extractFacts("six weeks, live").has("u:6-week")).toBe(true);
     expect(extractFacts("about 4 to 5 hours a day").has("u:5-hour")).toBe(true);
+    expect([...extractFacts("0-3 yrs")]).toEqual([...extractFacts("0 to 3 years")]);
+    expect([...extractFacts("2 mos")]).toEqual([...extractFacts("two months")]);
   });
   it("ignores list numbering", () => {
     expect(extractFacts("1. Learn RAG\n2. Build agents").size).toBe(0);

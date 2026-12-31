@@ -7,7 +7,10 @@ const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|ju
 const WORD_NUM: Record<string, number> = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
 };
-const UNIT_RE = "(week|month|day|hour|minute|year|leader|session|module|seat)";
+// Units and their short forms ("0-3 yrs" on the job portal must match "0 to 3 years" in an answer).
+const UNIT_RE = "(weeks?|wks?|months?|mos?|days?|hours?|hrs?|minutes?|mins?|years?|yrs?|leaders?|sessions?|modules?|seats?)";
+const UNIT: Record<string, string> = { wk: "week", mo: "month", hr: "hour", min: "minute", yr: "year" };
+const unitOf = (u: string) => { const s = u.replace(/s$/, ""); return UNIT[s] ?? s; };
 
 /** Pulls comparable facts out of text: dates as "d:18-jan", numbers as "n:25000", emails as "e:...". */
 export function extractFacts(text: string): Set<string> {
@@ -29,8 +32,8 @@ export function extractFacts(text: string): Set<string> {
 
   // Counts with a unit: "6 weeks", "six-week", "5 leaders", "4 to 5 hours". Small numbers are skipped below,
   // so without this a wrong duration ("8 weeks" when the KB says 6) would pass.
-  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,3}|${Object.keys(WORD_NUM).join("|")})\\s*-?\\s*${UNIT_RE}s?\\b`, "g"))) {
-    facts.add(`u:${WORD_NUM[m[1]] ?? Number(m[1])}-${m[2]}`);
+  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,3}|${Object.keys(WORD_NUM).join("|")})\\s*-?\\s*${UNIT_RE}\\b`, "g"))) {
+    facts.add(`u:${WORD_NUM[m[1]] ?? Number(m[1])}-${unitOf(m[2])}`);
   }
 
   // Numbers: "₹25,000", "25000 inr", "rs. 1.5 lakh", "40%", "3 years". Lakh and k are expanded.

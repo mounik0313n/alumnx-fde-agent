@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   }
   // Only the owner of the conversation can rate its assistant messages.
   const own = await sql`select 1 from core.messages m join core.conversations c on c.id = m.conversation_id
-    where m.id = ${b.messageId} and m.role = 'assistant' and c.user_id = ${s.userId}`;
+    where m.id = ${b.messageId} and m.role = 'assistant' and not (m.meta ? 'error') and c.user_id = ${s.userId}`;
   if (!own.length) return Response.json({ error: "Not found" }, { status: 404 });
   await sql`insert into core.feedback (message_id, user_id, rating, comment)
     values (${b.messageId}, ${s.userId}, ${b.rating}, ${b.comment?.slice(0, 500) ?? null})

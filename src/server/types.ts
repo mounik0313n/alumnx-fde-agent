@@ -62,6 +62,8 @@ export type ChatMessage = {
     usage?: MessageUsage; ttfwMs?: number; grounded?: boolean; attachment?: string;
     steps?: AgentStep[]; groundingAction?: GroundingAction; guardrails?: string[];
     model?: string; promptVersion?: string; tools?: string[];
+    /** A reply that failed (rate limit, unreadable file...): shown as an error, never rated or counted as an answer. */
+    error?: boolean;
   };
   feedback: "happy" | "neutral" | "unhappy" | null;
   createdAt: string;

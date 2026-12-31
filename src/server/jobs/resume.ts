@@ -92,10 +92,11 @@ const dedupeLower = (xs: unknown) =>
   [...new Set((Array.isArray(xs) ? xs : []).map((s) => String(s).toLowerCase().trim()).filter(Boolean))];
 
 export function normaliseProfile(p: Partial<ResumeProfile>): ResumeProfile {
-  const years = Number(p.yearsExperience);
+  // Missing or not a number: unknown (-1), so seniority is not judged, rather than "fresher" (0).
+  const years = p.yearsExperience === null || p.yearsExperience === undefined ? NaN : Number(p.yearsExperience);
   return {
     headline: String(p.headline ?? "").slice(0, 120),
-    yearsExperience: Number.isFinite(years) ? Math.max(0, Math.min(50, Math.round(years * 10) / 10)) : 0,
+    yearsExperience: Number.isFinite(years) ? Math.max(0, Math.min(50, Math.round(years * 10) / 10)) : -1,
     skills: dedupeLower(p.skills).slice(0, 40),
     roles: dedupeLower(p.roles).slice(0, 5),
     locations: dedupeLower(p.locations).slice(0, 5),

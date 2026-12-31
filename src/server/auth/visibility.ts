@@ -16,8 +16,8 @@ export function eventFor(s: Session, e: ChatEvent): ChatEvent | null {
 
 export function messageFor(s: Session, m: ChatMessage): ChatMessage {
   if (isAdmin(s)) return m;
-  const { attachment, groundingAction, grounded } = m.meta ?? {};
-  return { ...m, category: null, meta: { attachment, groundingAction, grounded } };
+  const { attachment, groundingAction, grounded, error } = m.meta ?? {};
+  return { ...m, category: null, meta: { attachment, groundingAction, grounded, error } };
 }
 
 export function summaryFor(s: Session, c: ConversationSummary): ConversationSummary {

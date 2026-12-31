@@ -71,8 +71,9 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   if (!conv) throw new UserFacingError("That conversation was not found.");
   conversationId ??= conv.id!;
   const past = input.conversationId
+    // Failed replies (error text) are not part of the conversation the model sees.
     ? ((await sql`select role, content from core.messages where conversation_id = ${conversationId}
-        order by created_at desc limit 8`) as { role: "user" | "assistant"; content: string }[]).reverse()
+        and not (meta ? 'error') order by created_at desc limit 8`) as { role: "user" | "assistant"; content: string }[]).reverse()
     : [];
 
   const userMessageId = randomUUID();
@@ -181,7 +182,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     yield finished(name, t, `${jobs.length} jobs ranked${keywords ? ` for "${keywords}"` : ""}${r.note ? ` · ${r.note}` : ""}`);
     return {
       ...(name === "find_jobs_for_resume" && profile
-        ? { candidate: { headline: profile.headline, yearsExperience: profile.yearsExperience, skills: profile.skills.slice(0, 15) } } : {}),
+        ? { candidate: { headline: profile.headline, yearsExperience: profile.yearsExperience < 0 ? "unknown" : profile.yearsExperience, skills: profile.skills.slice(0, 15) } } : {}),
       ...(keywords ? { searchedFor: keywords, basedOnResume: false } : {}),
       jobs: forModel(jobs),
       ...(r.note ? { note: r.note } : {}),

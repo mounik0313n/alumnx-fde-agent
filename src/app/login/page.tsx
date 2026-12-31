@@ -17,7 +17,7 @@ export default async function LoginPage() {
               <p className="display text-3xl">New in</p>
               <p className="mt-1 text-xl text-app/55">Resume to jobs</p>
             </div>
-            <p className="text-sm text-app/80">Drop a PDF, get ranked roles</p>
+            <p className="text-sm text-app/80">Drop a PDF or Word resume, get ranked roles</p>
           </section>
         </div>
         <section className="rise relative hidden min-h-[30rem] overflow-hidden rounded-[2rem] bg-panel p-3 lg:flex" style={{ animationDelay: ".14s" }}>

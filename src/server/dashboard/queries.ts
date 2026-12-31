@@ -90,16 +90,16 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
     sql`select
       (select count(distinct conversation_id) from core.messages where created_at >= ${s}::timestamptz) as conversations,
       (select count(*) from core.messages where created_at >= ${s}::timestamptz) as messages,
-      (select count(*) from core.messages where role = 'assistant' and created_at >= ${s}::timestamptz) as answers,
+      (select count(*) from core.messages where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz) as answers,
       (select coalesce(sum(cost_usd), 0) from core.usage where created_at >= ${s}::timestamptz) as cost,
       (select percentile_cont(0.5) within group (order by (meta->>'ttfwMs')::float) from core.messages
-        where role = 'assistant' and meta->>'ttfwMs' is not null and created_at >= ${s}::timestamptz) as p50,
+        where role = 'assistant' and not (meta ? 'error') and meta->>'ttfwMs' is not null and created_at >= ${s}::timestamptz) as p50,
       (select percentile_cont(0.95) within group (order by (meta->>'ttfwMs')::float) from core.messages
-        where role = 'assistant' and meta->>'ttfwMs' is not null and created_at >= ${s}::timestamptz) as p95,
-      (select count(*) from core.messages where role = 'assistant' and meta->>'grounded' = 'false'
+        where role = 'assistant' and not (meta ? 'error') and meta->>'ttfwMs' is not null and created_at >= ${s}::timestamptz) as p95,
+      (select count(*) from core.messages where role = 'assistant' and not (meta ? 'error') and meta->>'grounded' = 'false'
         and created_at >= ${s}::timestamptz) as grounding_failures`,
     sql`select coalesce(category, 'uncategorised') as category, count(*) as count from core.messages
-      where role = 'assistant' and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
+      where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
     sql`select rating, count(*) as count from core.feedback where created_at >= ${s}::timestamptz group by rating`,
     sql`select label, count(*) as count, avg(confidence) as conf from core.sentiment
       where created_at >= ${s}::timestamptz group by label`,
@@ -132,10 +132,10 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
       where c.updated_at >= ${s}::timestamptz order by c.updated_at desc limit 300`,
     sql`select coalesce(nullif(array_to_string(array(select jsonb_array_elements_text(meta->'tools')), ' → '), ''), 'direct reply') as route,
         count(*) as count, avg((meta->>'totalMs')::float) as ms
-      from core.messages where role = 'assistant' and (meta ? 'tools' or meta ? 'plan') and created_at >= ${s}::timestamptz
+      from core.messages where role = 'assistant' and not (meta ? 'error') and (meta ? 'tools' or meta ? 'plan') and created_at >= ${s}::timestamptz
       group by 1 order by 2 desc limit 12`,
     sql`select g as name, count(*) as count from core.messages, jsonb_array_elements_text(coalesce(meta->'guardrails', '[]'::jsonb)) g
-      where role = 'assistant' and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
+      where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz group by 1 order by 2 desc`,
     sql`select f.message_id, m.conversation_id, substr(f.comment, 10) as reason, f.created_at from core.feedback f
       join core.messages m on m.id = f.message_id
       where f.comment like '[report]%' and f.created_at >= ${s}::timestamptz order by f.created_at desc limit 20`,
@@ -162,7 +162,7 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
     sql`select count(*) filter (where processed_at is null and attempts < 5) as pending,
         count(*) filter (where processed_at is null and attempts >= 5) as failed from raw.events`,
     sql`select count(*) filter (where meta->'guardrails' ? 'unverified_answer_refused') as fb, count(*) as total
-      from core.messages where role = 'assistant' and created_at >= ${s}::timestamptz`,
+      from core.messages where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz`,
     // ---- behaviour ----
     sql`with t as (select (select count(*) from core.messages m where m.conversation_id = c.id and m.role = 'user') as turns
         from core.conversations c where c.created_at >= ${s}::timestamptz)
@@ -175,17 +175,17 @@ export async function getDashboard(range: Range): Promise<DashboardData> {
         where m.role = 'user' and m.created_at >= ${s}::timestamptz group by c.user_id) t`,
     sql`select category, count(*) as count from (
         select distinct on (conversation_id) conversation_id, coalesce(category, 'uncategorised') as category
-        from core.messages where role = 'assistant' and created_at >= ${s}::timestamptz order by conversation_id, created_at) t
+        from core.messages where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz order by conversation_id, created_at) t
       group by 1 order by 2 desc limit 6`,
     sql`with a as (select conversation_id, coalesce(category, 'uncategorised') as cat,
           row_number() over (partition by conversation_id order by created_at) as rn
-        from core.messages where role = 'assistant' and created_at >= ${s}::timestamptz)
+        from core.messages where role = 'assistant' and not (meta ? 'error') and created_at >= ${s}::timestamptz)
       select x.cat as "from", y.cat as "to", count(*) as count from a x
         join a y on y.conversation_id = x.conversation_id and y.rn = x.rn + 1
       where x.cat <> y.cat group by 1, 2 order by 3 desc limit 6`,
     sql`select
         (select count(*) from core.messages where role = 'user' and meta ? 'attachment' and created_at >= ${s}::timestamptz) as uploads,
-        (select count(*) from core.messages where role = 'assistant' and jsonb_typeof(jobs) = 'array' and jsonb_array_length(jobs) > 0
+        (select count(*) from core.messages where role = 'assistant' and not (meta ? 'error') and jsonb_typeof(jobs) = 'array' and jsonb_array_length(jobs) > 0
           and created_at >= ${s}::timestamptz) as job_answers,
         (select count(*) from core.feedback f join core.messages m on m.id = f.message_id
           where jsonb_typeof(m.jobs) = 'array' and jsonb_array_length(m.jobs) > 0 and m.created_at >= ${s}::timestamptz) as rated_jobs,

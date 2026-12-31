@@ -110,7 +110,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
       if (!res.ok) throw new Error();
       const data = (await res.json()) as { id: string; title: string; messages: ChatMessage[]; totalCostUsd: number };
       setTitle(data.title || "Chat");
-      setMessages(data.messages.map((m) => ({ ...m, meta: m.meta ?? {}, key: m.id })));
+      // A saved failure shows the way it did live: as an error line, with no rating buttons.
+      setMessages(data.messages.map((m) => ({ ...m, meta: m.meta ?? {}, key: m.id, ...(m.meta?.error ? { error: m.content, content: "" } : {}) })));
       setTotalCost(Number(data.totalCostUsd) || 0);
     } catch {
       setMessages([]);

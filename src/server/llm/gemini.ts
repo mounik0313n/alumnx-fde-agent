@@ -1,5 +1,6 @@
 import { GoogleGenAI, FunctionCallingConfigMode, type Content, type FunctionCall, type Part } from "@google/genai";
 import { addSpend } from "@/server/infra/limits";
+import { limiter } from "@/server/infra/redis";
 import { sql } from "@/server/infra/db";
 
 // Price per 1M tokens in USD (input, output). Thinking tokens are billed as output.
@@ -121,6 +122,20 @@ const usageOf = (a: GenArgs, model: string, m: Record<string, number | undefined
 const failed = (a: GenArgs, model: string, t0: number): Usage =>
   ({ stage: a.stage, model, inputTokens: 0, outputTokens: 0, thinkingTokens: 0, costUsd: 0, latencyMs: Date.now() - t0, ok: false });
 
+/**
+ * App-wide model-call budget per minute (GEMINI_RPM, the relay's limit), shared by every server instance through
+ * Redis. A call waits up to 10 s for a free slot instead of failing on the provider's 429; past that it fails with
+ * a 429-style error, which the chat turns into "very busy, try again in a minute". Off without Redis or GEMINI_RPM.
+ */
+export async function relaySlot(): Promise<void> {
+  const rpm = Number(process.env.GEMINI_RPM ?? 0);
+  const rl = rpm > 0 ? limiter("llm", Math.max(1, rpm - 2), "1 m") : null; // 2 spare for retries and other callers
+  if (!rl) return;
+  let ok = true;
+  try { ok = (await rl.blockUntilReady("all", 10_000)).success; } catch { return; } // Redis down: don't block the call
+  if (!ok) throw Object.assign(new Error("429 RESOURCE_EXHAUSTED: app-wide model calls per minute"), { status: 429 });
+}
+
 /** One model call with a timeout and one retry on the same model (not on a quota error), and a usage row. */
 export async function generate<T = string>(a: GenArgs): Promise<{ text: string; data: T; usage: Usage }> {
   const model = a.model;
@@ -129,6 +144,7 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
     if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
     const t0 = Date.now();
     try {
+      await relaySlot();
       const r = await ai().models.generateContent({ model, contents: a.contents, config: config(a, AbortSignal.timeout(a.timeoutMs ?? 20_000)) });
       const usage = usageOf(a, model, (r.usageMetadata ?? {}) as Record<string, number>, t0);
       await logUsage(usage, a.ctx ?? {});
@@ -173,6 +189,7 @@ export function stream(a: GenArgs) {
       let m: Record<string, number | undefined> = {};
       let logged = false;
       try {
+        await relaySlot();
         const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, ac.signal) });
         const parts: Part[] = [];
         const calls: FunctionCall[] = [];
@@ -212,9 +229,9 @@ export async function embed(texts: string[], task: "RETRIEVAL_QUERY" | "RETRIEVA
   const model = models.embed();
   const t0 = Date.now();
   // gemini-embedding-2 takes one text per call, so texts are embedded one by one.
-  const one = (text: string) => ai().models.embedContent({
+  const one = async (text: string) => (await relaySlot(), ai().models.embedContent({
     model, contents: [{ parts: [{ text }] }], config: { outputDimensionality: 768, taskType: task, abortSignal: AbortSignal.timeout(8000) },
-  });
+  }));
   const vectors: number[][] = [];
   for (const text of texts) {
     const r = await one(text).catch(async (e) => { if (!retryable(e)) throw e; await new Promise((x) => setTimeout(x, 800)); return one(text); });

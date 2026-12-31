@@ -41,4 +41,8 @@ describe("normaliseProfile", () => {
     expect(p.roles).toEqual(["ai engineer"]);
     expect(p.yearsExperience).toBe(0);
   });
+  it("marks missing years as unknown (-1), not fresher", () => {
+    expect(normaliseProfile({ skills: [] }).yearsExperience).toBe(-1);
+    expect(normaliseProfile({ yearsExperience: "lots" as unknown as number }).yearsExperience).toBe(-1);
+  });
 });

@@ -101,7 +101,7 @@ export async function findJobs(profileIn: ResumeProfile | null, resumeText: stri
       experience: j.experienceText, skills: j.skills.length ? j.skills : undefined,
     }));
     const candidate = {
-      headline: profile.headline, yearsExperience: profile.yearsExperience < 0 ? "unknown (no resume)" : profile.yearsExperience,
+      headline: profile.headline, yearsExperience: profile.yearsExperience < 0 ? "unknown" : profile.yearsExperience,
       skills: profile.skills, roles: profile.roles, locations: profile.locations, summary: profile.summary,
       ...(query ? { lookingFor: query } : {}),
     };
@@ -118,7 +118,10 @@ export async function findJobs(profileIn: ResumeProfile | null, resumeText: stri
     });
     usages.push(toStageUsage(r.usage));
     const ids = new Set(scored.map((j) => j.id));
-    rerank = new Map((r.data.jobs ?? []).filter((x) => ids.has(x.id)).map((x) => [x.id, x]));
+    const got = (r.data.jobs ?? []).filter((x) => ids.has(x.id) && Number.isFinite(x.fit));
+    // The schema asks for 0 to 100; a model that answers 0 to 1 would otherwise rank every job near zero.
+    const scale = got.length && got.every((x) => x.fit <= 1) ? 100 : 1;
+    rerank = new Map(got.map((x) => [x.id, { ...x, fit: Math.max(0, Math.min(100, x.fit * scale)) }]));
     if (rerank.size < scored.length / 2) note = "Ranking used simple rules for some jobs.";
   } catch (e) {
     if (process.env.JOBS_DEBUG) console.error("rerank failed:", String((e as Error)?.message ?? e).slice(0, 300));

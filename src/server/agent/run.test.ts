@@ -188,6 +188,13 @@ describe("agent loop", () => {
     expect(last.text).toMatch(/roles I found on the Alumnx job portal/);
   });
 
+  it("accepts a job answer that restates the candidate's years from the resume", async () => {
+    const file = new File(["%PDF-1.7"], "r.pdf", { type: "application/pdf" });
+    h.script = [{ calls: [{ name: "find_jobs_for_resume" }] }, { text: "With your 2 years of experience, the React Developer role at Acme fits." }];
+    const r = await run("Find jobs for me", file);
+    expect(r.done.groundingAction).toBe("pass");
+  });
+
   it("checks limits before it creates a conversation", async () => {
     const { checkLimits } = await import("@/server/infra/limits");
     vi.mocked(checkLimits).mockRejectedValueOnce(new Error("limit"));

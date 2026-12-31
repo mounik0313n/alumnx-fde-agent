@@ -35,6 +35,7 @@ const citedIn = (t: string) => {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // A run must finish inside the 60 s function limit: past this, the costly fact-check retry is skipped.
 const RETRY_DEADLINE_MS = 40_000;
+const HARD_DEADLINE_MS = 52_000;
 const REFUSAL_RE = /don'?t have (that |this )?information/i;
 /** The job intro used when the model's own intro fails the fact check: the cards carry the facts. */
 const JOBS_FALLBACK = (n: number) => n
@@ -195,9 +196,12 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
    */
   async function* agent(live: boolean, temperature: number, stage: "agent" | "agent_retry"): AsyncGenerator<ChatEvent, string> {
     for (let call = 1; ; call++) {
+      // The function is killed at 60 s and then nothing is saved: stop in time, so the route can save an error reply.
+      const left = HARD_DEADLINE_MS - (Date.now() - t0);
+      if (left < 5_000) throw new Error("run deadline reached");
       const toolsLeft = toolsUsed.length < RUN_LIMITS.maxToolCalls && usages.length < RUN_LIMITS.maxModelCalls;
       const s = stream({
-        stage, model: models.chat(), system: SYSTEM_PROMPT, contents, temperature, ctx,
+        stage, model: models.chat(), system: SYSTEM_PROMPT, contents, temperature, ctx, timeoutMs: Math.min(30_000, left),
         tools: toolsLeft ? TOOL_DECLARATIONS : undefined,
         // A resume came with the message: the first step must read it and find jobs.
         forceTools: toolsLeft && input.file && !resumeRead && call === 1 ? ["find_jobs_for_resume"] : undefined,
@@ -242,7 +246,9 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   // and the user's own words. The user's words count only in an answer that cites no KB chunk, so "Is the fee
   // 99,999?" cannot make "Yes, 99,999 [s3-0]" pass.
   const jobFacts = JSON.stringify(jobs.map(({ why: _why, ...j }) => j));
-  const trustedFor = (ids: Set<string>) => `support@alumnx.com\n${ids.size ? "" : message}\n${JSON.stringify(profile ?? {})}\n${jobFacts}`;
+  // The profile's years are a bare number; written out so "your 4 years of experience" matches it.
+  const years = () => { const y = (profile as ResumeProfile | null)?.yearsExperience; return y !== undefined && y >= 0 ? `${y} years` : ""; };
+  const trustedFor = (ids: Set<string>) => `support@alumnx.com\n${ids.size ? "" : message}\n${JSON.stringify(profile ?? {})}\n${years()}\n${jobFacts}`;
   const sources = () => new Map([...retrieved].map(([id, h]) => [id, `${h.section}\n${h.content}`]));
   let cited = citedIn(answer);
   let display = tidy(answer.replace(MARKER, "")).trim();

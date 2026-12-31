@@ -184,6 +184,8 @@ export function stream(a: GenArgs) {
     let lastErr: unknown;
     for (let attempt = 0; attempt < 2; attempt++) {
       if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
+      // Wait for a slot first: the first-token and total timers must not count time spent queueing.
+      try { await relaySlot(); } catch (e) { lastErr = e; break; }
       const t0 = Date.now();
       let yielded = false;
       const ac = new AbortController();
@@ -195,7 +197,6 @@ export function stream(a: GenArgs) {
       let m: Record<string, number | undefined> = {};
       let logged = false;
       try {
-        await relaySlot();
         const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, ac.signal) });
         const parts: Part[] = [];
         const calls: FunctionCall[] = [];
@@ -241,7 +242,10 @@ export async function embed(texts: string[], task: "RETRIEVAL_QUERY" | "RETRIEVA
   }));
   const vectors: number[][] = [];
   for (const text of texts) {
-    const r = await one(text).catch(async (e) => { if (!retryable(e)) throw e; await new Promise((x) => setTimeout(x, 800)); return one(text); });
+    const r = await one(text).catch(async (e) => {
+      if (!retryable(e) || (e as { local?: boolean }).local) throw e; // a local limiter refusal already waited its 10 s
+      await new Promise((x) => setTimeout(x, 800)); return one(text);
+    });
     vectors.push(normalise(r.embeddings?.[0]?.values ?? []));
   }
   // The embed API does not return token counts; estimate at 4 characters per token.

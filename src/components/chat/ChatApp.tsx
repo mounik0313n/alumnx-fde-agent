@@ -356,7 +356,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
             <span aria-hidden className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-sm font-semibold text-app">{roleName.charAt(0)}</span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-ink">{roleName}</p>
-              <p>{isAdmin ? "Full analytics" : "Private sample account"}</p>
+              <p>{isAdmin ? "Full analytics" : "Private account on this browser"}</p>
             </div>
             <button type="button" onClick={logout} title="Log out" aria-label="Log out"
               className="rounded-full p-2 text-ink-2 transition hover:bg-ink/5">

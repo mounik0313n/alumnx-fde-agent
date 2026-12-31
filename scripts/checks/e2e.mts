@@ -17,13 +17,16 @@ function check(name: string, ok: boolean, detail = "") {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 }
 
-async function signIn(role: "candidate" | "admin", from = origin) {
+async function signIn(role: "candidate" | "admin", from = origin, guestCookie = "") {
   const r = await fetch(`${base}/api/login/demo`, {
-    method: "POST", headers: { "Content-Type": "application/json", Origin: from }, body: JSON.stringify({ role }),
+    method: "POST", headers: { "Content-Type": "application/json", Origin: from, ...(guestCookie ? { Cookie: guestCookie } : {}) },
+    body: JSON.stringify({ role }),
   });
-  const cookie = r.ok ? (r.headers.get("set-cookie") ?? "").split(";")[0] : "";
+  const all = r.headers.getSetCookie().map((c) => c.split(";")[0]);
+  const cookie = r.ok ? all.find((c) => c.startsWith("ax_session=")) ?? "" : "";
+  const guest = all.find((c) => c.startsWith("ax_guest=")) ?? guestCookie;
   if (cookie && role === "candidate") guests.push(cookie);
-  return { status: r.status, cookie };
+  return { status: r.status, cookie, guest };
 }
 
 type Ev = { type: string; [k: string]: unknown };
@@ -90,6 +93,10 @@ try {
     check("candidate chat list has no cost", leaks(list).length === 0, leaks(list).join(", "));
     const dash = await fetch(`${base}/api/dashboard?range=24h`, { headers: { Cookie: cand.cookie } });
     check("candidate cannot open the dashboard", dash.status === 403, String(dash.status));
+
+    const back = await signIn("candidate", origin, cand.guest);
+    const backList = back.cookie ? await (await fetch(`${base}/api/conversations`, { headers: { Cookie: back.cookie } })).json() : null;
+    check("a returning candidate gets their chats back", Array.isArray(backList) && backList.length > 0, `${Array.isArray(backList) ? backList.length : "-"} chats`);
 
     const other = await signIn("candidate");
     const otherList = other.cookie ? await (await fetch(`${base}/api/conversations`, { headers: { Cookie: other.cookie } })).json() : null;

@@ -49,7 +49,7 @@ matches a resume to live jobs, and shows its own cost and quality on an admin da
 
 **Admin dashboard.** Question types, sentiment (human ratings and AI evaluation shown separately), feedback, tokens and cost per question, per conversation and per stage, user behaviour, and a view of every conversation.
 
-Sign in with one click as **Candidate** or **Admin**. Candidates never see tokens, costs or other users' chats.
+Sign in with one click as **Candidate** or **Admin**. Each browser gets its own private candidate account, remembered for 30 days, so signing out and back in brings your chats back. Candidates never see tokens, costs or other users' chats.
 
 ## Architecture
 

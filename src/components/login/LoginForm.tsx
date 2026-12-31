@@ -10,7 +10,7 @@ const OPTIONS: { role: Role; title: string; lines: string[] }[] = [
   { role: "admin", title: "Admin", lines: ["Dashboard and behaviour analysis", "Tokens and cost for every chat"] },
 ];
 
-/** Two sample sign-ins, no username or password. Candidate gets a private guest account per click. */
+/** Two sample sign-ins, no username or password. Candidate gets a private guest account per browser, remembered for 30 days. */
 export default function LoginForm() {
   const [busy, setBusy] = useState<Role | null>(null);
   const [error, setError] = useState<string | null>(null);

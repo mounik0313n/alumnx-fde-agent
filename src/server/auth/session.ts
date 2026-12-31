@@ -6,6 +6,9 @@ import { sql } from "@/server/infra/db";
 import type { Session } from "@/server/types";
 
 const COOKIE = "ax_session";
+/** Remembers this browser's guest account, so signing out and back in as Candidate returns to the same chats. */
+const GUEST_COOKIE = "ax_guest";
+const GUEST_DAYS = 30;
 const key = () => new TextEncoder().encode(process.env.SESSION_SECRET!);
 
 
@@ -43,7 +46,8 @@ export async function verifyLogin(username: string, password: string): Promise<S
 
 /**
  * One-click sample logins (no password), for the hackathon demo.
- * - candidate: a fresh private guest account per click, so visitors never see each other's chats.
+ * - candidate: a private guest account per browser, remembered for 30 days (signed ax_guest cookie), so a
+ *   returning visitor gets their history back and visitors never see each other's chats.
  * - admin: the shared demo admin account. Turn it off with DEMO_ADMIN_BUTTON=false.
  * Spend stays bounded by the per-account and global daily budgets in limits.ts.
  */
@@ -56,9 +60,24 @@ export async function demoSession(role: "candidate" | "admin"): Promise<Session 
       { id: string; username: string; role: Session["role"]; disabled: boolean };
     return r.disabled || r.role !== "admin" ? null : { userId: r.id, username: r.username, role: "admin" };
   }
+  const jar = await cookies();
+  const remembered = jar.get(GUEST_COOKIE)?.value;
+  if (remembered) {
+    try {
+      const { payload } = await jwtVerify(remembered, key());
+      const rows = (await sql`update core.users set last_login_at = now()
+        where id = ${String(payload.guestId)} and role = 'user' and not disabled returning id, username`) as { id: string; username: string }[];
+      if (rows[0]) return { userId: rows[0].id, username: rows[0].username, role: "user" };
+    } catch { /* expired or tampered: make a new guest */ }
+  }
   const name = `candidate-${randomBytes(4).toString("hex")}`;
   const r = (await sql`insert into core.users (username, role, last_login_at) values (${name}, 'user', now())
     returning id, username, role`)[0] as { id: string; username: string; role: Session["role"] };
+  const guest = await new SignJWT({ guestId: r.id }).setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt().setExpirationTime(`${GUEST_DAYS}d`).sign(key());
+  jar.set(GUEST_COOKIE, guest, {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: GUEST_DAYS * 86400,
+  });
   return { userId: r.id, username: r.username, role: "user" };
 }
 

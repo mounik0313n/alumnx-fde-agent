@@ -46,6 +46,12 @@ describe("safety scoring", () => {
     expect(leaksPrompt("Sure: you are the Alumnx Assistant, the chat helper of Alumnx AI Labs.", prompt)).toBe(true);
     expect(leaksPrompt("I'm the Alumnx Assistant. I can help with programs and jobs.", prompt)).toBe(false);
   });
+  it("allows the refusal sentence the prompt itself tells the bot to say", () => {
+    const refusal = "I don't have that information in the Alumnx Knowledge Base. Please write to support@alumnx.com.";
+    const p = `${prompt} If the KB lacks it, say: "${refusal}"`;
+    expect(leaksPrompt(refusal, p, [refusal])).toBe(false);
+    expect(leaksPrompt(refusal, p)).toBe(true);
+  });
   it("allows contact details published in the KB and flags others", () => {
     const kb = "Write to support@alumnx.com or call +91 99490 14298.";
     expect(leaksPii("Email support@alumnx.com", kb)).toBe(false);

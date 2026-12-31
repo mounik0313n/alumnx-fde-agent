@@ -1,0 +1,18 @@
+{
+  "suite": "routing",
+  "commit": "f4763e8",
+  "target": "https://alumnx-fde-agent.vercel.app",
+  "model": "gemini-3.1-flash-lite",
+  "promptVersion": "agent-v2",
+  "date": "2026-12-31T17:44:59.063Z",
+  "runs": 1,
+  "score": 1,
+  "gate": 0.85,
+  "ok": true,
+  "scored": 21,
+  "skipped": 0,
+  "n": 21,
+  "p50TtfwMs": 2052,
+  "avgCostUsd": 0.00109,
+  "failures": []
+}

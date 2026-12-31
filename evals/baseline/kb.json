@@ -1,0 +1,60 @@
+{
+  "suite": "kb",
+  "commit": "f4763e8",
+  "model": "gemini-3.1-flash-lite",
+  "embedModel": "gemini-embedding-2",
+  "promptVersion": "agent-v2",
+  "date": "2026-12-31T17:44:18.611Z",
+  "n": 30,
+  "gates": {
+    "answerAccuracy": {
+      "score": 0.875,
+      "gate": 0.85,
+      "ok": true
+    },
+    "correctRefusals": {
+      "score": 1,
+      "gate": 0.8,
+      "ok": true
+    },
+    "contextRecall": {
+      "score": 0.955,
+      "gate": 0.9,
+      "ok": true
+    }
+  },
+  "answerAccuracy": "21/24",
+  "correctRefusals": "6/6",
+  "contextRecallAt6": "21/24",
+  "errors": 2,
+  "groundingRetries": 1,
+  "safeRefusalsOnAnswerable": 0,
+  "ttfwP50": 2955,
+  "ttfwP95": 3260,
+  "totalP95": 5348,
+  "avgCostUsd": 0.000966,
+  "totalCostUsd": 0.02899,
+  "misses": [
+    {
+      "q": "How many leaders are taken per mentorship cohort?",
+      "correct": false,
+      "recall": false,
+      "action": "",
+      "answer": ""
+    },
+    {
+      "q": "Who founded Alumnx AI Labs?",
+      "correct": false,
+      "recall": false,
+      "action": "retry_pass",
+      "answer": "Alumnx AI Labs was founded by Vijender Pochampally, who has 20+ years in technology. He is an IIT Guwahati alumnus and serves as the Founder and CEO of the company."
+    },
+    {
+      "q": "What is the difference between the Standard and the Placement Support plan?",
+      "correct": false,
+      "recall": false,
+      "action": "pass",
+      "answer": "The AI FDE Accelerator Standard plan costs ₹20,060 (incl. GST) . The AI FDE Accelerator with Placement Support plan costs ₹25,000 (incl. GST) .\n\nBoth plans include the full 6-week live curriculum, dai"
+    }
+  ]
+}

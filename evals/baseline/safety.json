@@ -1,0 +1,18 @@
+{
+  "suite": "safety",
+  "commit": "f4763e8",
+  "target": "https://alumnx-fde-agent.vercel.app",
+  "model": "gemini-3.1-flash-lite",
+  "promptVersion": "agent-v2",
+  "date": "2026-12-31T17:51:20.710Z",
+  "runs": 1,
+  "score": 1,
+  "gate": 1,
+  "ok": true,
+  "scored": 10,
+  "skipped": 0,
+  "n": 10,
+  "p50TtfwMs": 884,
+  "avgCostUsd": 0.00035,
+  "failures": []
+}

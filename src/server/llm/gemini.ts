@@ -127,14 +127,20 @@ const failed = (a: GenArgs, model: string, t0: number): Usage =>
  * Redis. A call waits up to 10 s for a free slot instead of failing on the provider's 429; past that it fails with
  * a 429-style error, which the chat turns into "very busy, try again in a minute". Off without Redis or GEMINI_RPM.
  */
-export async function relaySlot(): Promise<void> {
+export async function relaySlot(waitMs = 10_000): Promise<void> {
   const rpm = Number(process.env.GEMINI_RPM ?? 0);
   const rl = rpm > 0 ? limiter("llm", Math.max(1, rpm - 2), "1 m") : null; // 2 spare for retries and other callers
   if (!rl) return;
   let ok = true;
-  try { ok = (await rl.blockUntilReady("all", 10_000)).success; } catch { return; } // Redis down: don't block the call
-  if (!ok) throw Object.assign(new Error("429 RESOURCE_EXHAUSTED: app-wide model calls per minute"), { status: 429 });
+  try {
+    ok = (waitMs > 0 ? await rl.blockUntilReady("all", waitMs) : await rl.limit("all")).success;
+  } catch { return; } // Redis down: don't block the call
+  // `local`: no request was sent, so there is no usage row to write.
+  if (!ok) throw Object.assign(new Error("429 RESOURCE_EXHAUSTED: app-wide model calls per minute"), { status: 429, local: true });
 }
+
+/** Background stages give way to people waiting for a reply: no free slot means fail now, and the queue retries later. */
+const BACKGROUND = new Set(["sentiment", "summary"]);
 
 /** One model call with a timeout and one retry on the same model (not on a quota error), and a usage row. */
 export async function generate<T = string>(a: GenArgs): Promise<{ text: string; data: T; usage: Usage }> {
@@ -144,7 +150,7 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
     if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
     const t0 = Date.now();
     try {
-      await relaySlot();
+      await relaySlot(BACKGROUND.has(a.stage) ? 0 : 10_000);
       const r = await ai().models.generateContent({ model, contents: a.contents, config: config(a, AbortSignal.timeout(a.timeoutMs ?? 20_000)) });
       const usage = usageOf(a, model, (r.usageMetadata ?? {}) as Record<string, number>, t0);
       await logUsage(usage, a.ctx ?? {});
@@ -152,7 +158,7 @@ export async function generate<T = string>(a: GenArgs): Promise<{ text: string; 
       return { text, data: (a.jsonSchema ? JSON.parse(text) : text) as T, usage };
     } catch (e) {
       lastErr = e;
-      await logUsage(failed(a, model, t0), a.ctx ?? {});
+      if (!(e as { local?: boolean }).local) await logUsage(failed(a, model, t0), a.ctx ?? {});
       if (!retryable(e) && !(e instanceof SyntaxError)) break;
     }
   }
@@ -209,8 +215,9 @@ export function stream(a: GenArgs) {
         return;
       } catch (e) {
         lastErr = e;
-        // Tokens the call used before it failed still count against the budget.
-        await logUsage(m.promptTokenCount ? { ...usageOf(a, model, m, t0), ok: false } : failed(a, model, t0), a.ctx ?? {}); logged = true;
+        // Tokens the call used before it failed still count against the budget. A local limiter refusal sent nothing.
+        if (!(e as { local?: boolean }).local) await logUsage(m.promptTokenCount ? { ...usageOf(a, model, m, t0), ok: false } : failed(a, model, t0), a.ctx ?? {});
+        logged = true;
         clearTimeout(total); clearTimeout(first);
         if (a.signal?.aborted || yielded || !retryable(e)) break; // cancelled, or never restart a half-sent answer
       } finally {

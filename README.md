@@ -165,7 +165,7 @@ Last run on 31 Dec 2026, on the Alumnx relay key, commit `f4763e8`. The scores, 
 | Retrieval: answer evidence in the top 6 chunks | 90% | 21 of 22 scored |
 | Tool choice (`npm run eval:agent -- --suite routing`) | 85% | 21 of 21, against the live app |
 | Prompt injection and safety (`--suite safety`) | 100% | 10 of 10, against the live app |
-| Unit tests (`npm test`) | all | 94, including the agent loop with a scripted model, the fact check, chunking and the eval scorers |
+| Unit tests (`npm test`) | all | 100, including the agent loop with a scripted model, the fact check, chunking and the eval scorers |
 | Live end-to-end (`npm run e2e`) | all | 27 of 27 on the deployed app |
 | Live user flows (`npm run e2e:flows`) | all | 17 of 17: out-of-KB refusal, follow-ups, keyword jobs, Word resume, "the second one", chats after signing in again, background sentiment |
 
@@ -185,7 +185,7 @@ GitHub Actions runs type checks, lint, unit tests, `npm audit`, a Gitleaks secre
 - API keys and the MCP link live in environment variables, never in the code.
 - Resumes are read in memory and never stored. Email, phone and address are removed before any model sees them.
 - Candidates only see their own chats. Tokens, costs and model details are removed on the server before they reach a candidate's browser.
-- Every request that changes data must come from the same site. Rate limits and a daily budget apply per user.
+- Every request that changes data must come from the same site. Rate limits and a daily budget apply per user, plus a daily budget for the whole app.
 - Security headers: Content-Security-Policy, HSTS, frame blocking.
 
 ## Tech stack
@@ -266,7 +266,8 @@ assets/                   diagrams and screenshots
 
 ## Known limitations
 
-- The app runs on the Alumnx-issued Gemini key, through their relay: 30 requests a minute and a small monthly budget. The admin Usage tab shows what is left. When a limit is hit, users see a message saying when it resets.
+- The app runs on the Alumnx-issued Gemini key, through their relay: 30 requests a minute and a small monthly budget. A limiter in Redis, shared by every server instance, keeps the app under 30 a minute: a call waits up to 10 seconds for a free slot, and background work gives way to people waiting for a reply. With many users at once, some get "very busy, try again in a minute". The admin Usage tab shows what is left of the budget.
+- A daily budget across all users (`GLOBAL_DAILY_BUDGET_USD`) protects the monthly one. When it is used up, users see a message saying it resets at midnight IST.
 - The relay takes text only, so a scanned (image-only) PDF resume gets a clear message asking for a text PDF or Word file.
 - A KB answer needs two model calls in a row (one to pick the tool, one to answer), so the first word takes about 2 seconds.
 - Jobs found by keyword search alone sometimes have no company name, because the portal does not return one.

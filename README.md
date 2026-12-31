@@ -274,6 +274,9 @@ assets/                   diagrams and screenshots
 - The ranking weights are reasoned, not tuned on labelled data, and the jobs eval checks that results come back and are well formed, not how good the order is.
 - The fact check covers numbers, dates, durations, emails and citations. A wrong name with no number in it is caught only through the rule that every KB answer must cite a chunk it was given.
 - The Admin button is open to anyone with the link, so the judges can see the dashboard. Set `DEMO_ADMIN_BUTTON=false` to remove it.
+- The Admin can open every candidate's chat. That is on purpose, so the judges can review real conversations; a real deployment would limit it.
+- Answers stream as they are written. If the fact check then fails, the text is replaced by a corrected answer or the safe reply, so for a moment you may see text that then changes.
+- Two numbers differ from the submitted architecture. Resume uploads are capped at 4 MB, not 5 MB, because Vercel rejects request bodies over 4.5 MB. The shared Admin may send 24 messages a minute instead of 8 (candidates stay at 8), so several judges can use it at once.
 
 <br>
 

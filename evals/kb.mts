@@ -56,7 +56,8 @@ async function runEval() {
   const [u] = (await sql`insert into core.users (username, role) values ('eval-bot', 'user')
     on conflict (username) do update set username = excluded.username returning id`) as { id: string }[];
   const session = { userId: u.id, username: "eval-bot", role: "user" as const };
-  await sql`delete from core.usage where user_id = ${u.id} and created_at > now() - interval '1 day'`; // keep the budget check happy
+  // Cost rows are kept: eval calls spend the same key's budget, so the dashboard and the daily caps must see them.
+  // SKIP_LIMITS (set above) keeps the eval itself from being stopped by those caps.
   type Row = { q: string; refuse: boolean; correct: boolean; recall: boolean; action: string; ttfw: number; ms: number; cost: number; err: string; answer: string };
   const results: Row[] = [];
   for (const [n, item] of QUESTIONS.entries()) {
@@ -76,7 +77,6 @@ async function runEval() {
       const hits = (await searchKb(item.q)).hits;
       recall = evidenceRetrieved(item, hits.map((h) => `${h.section}\n${h.content}`).join("\n"));
     } catch (e) { err = String((e as Error).message); }
-    await sql`delete from core.usage where user_id = ${u.id}`; // eval spend is not product usage
     const correct = !err && scoreKb(item, text);
     results.push({ q: item.q, refuse: !!item.refuse, correct, recall, action, ttfw, ms: Date.now() - t0, cost, err, answer: text.slice(0, 300) });
     process.stdout.write(correct ? "." : "x");

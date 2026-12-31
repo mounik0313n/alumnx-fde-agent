@@ -37,7 +37,9 @@ async function ask(cookie: string, message: string, conversationId?: string, fil
   const events: Ev[] = (await res.text()).split("\n").filter((l) => l.startsWith("data: ")).map((l) => JSON.parse(l.slice(6)));
   const meta = events.find((e) => e.type === "meta") as { conversationId?: string } | undefined;
   if (meta?.conversationId && !conversationId) created.push({ cookie, id: meta.conversationId });
-  const text = events.reduce((s, e) => (e.type === "delta" ? s + String(e.text) : e.type === "replace" ? String(e.text) : s), "");
+  const err = events.find((e) => e.type === "error")?.message as string | undefined;
+  // An error shows in every check's detail instead of an empty reply.
+  const text = err ? `[error] ${err}` : events.reduce((s, e) => (e.type === "delta" ? s + String(e.text) : e.type === "replace" ? String(e.text) : s), "");
   const jobs = (events.filter((e) => e.type === "jobs").at(-1)?.jobs ?? []) as Job[];
   const tools = events.filter((e) => e.type === "step" && (e.step as { state: string }).state === "done")
     .map((e) => (e.step as { tool: string }).tool).filter((t) => t !== "verify");

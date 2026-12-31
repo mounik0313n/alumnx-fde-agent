@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkGrounding, extractFacts } from "./grounding";
+import { readFileSync } from "node:fs";
+import { KB_FILE } from "@/server/kb";
+import { checkGrounding, extractFacts, KB_NAMES, namesIn } from "./grounding";
 
 const kb = new Map([
   ["s6-0", "The next cohort starts on 18 January 2027. The fee is ₹25,000 plus GST. Write to support@alumnx.com."],
@@ -53,5 +55,25 @@ describe("checkGrounding", () => {
   });
   it("allows numbers from the user's own message", () => {
     expect(checkGrounding("With 3 years you fit [s6-0].", ["s6-0"], kb, "I have 3 years").ok).toBe(true);
+  });
+});
+
+describe("KB names", () => {
+  const kb = readFileSync(KB_FILE, "utf8");
+  const acc = new Map([["s3.1-0", "3.1 Our programs > AI FDE Accelerator\nA live 6-week program. Weekday evening sessions are live with Vijender."]]);
+
+  it("every name in the list is in the Knowledge Base", () => {
+    for (const [name] of KB_NAMES) expect(namesIn(kb), name).toContain(`k:${name}`);
+  });
+  it("catches a right number put on the wrong program", () => {
+    const r = checkGrounding("The Personalised AI Mentorship is a 6-week program [s3.1-0].", ["s3.1-0"], acc);
+    expect(r.missingFacts).toEqual(["k:Personalised AI Mentorship"]);
+  });
+  it("accepts a name the cited chunk's title gives, in short or long form", () => {
+    expect(checkGrounding("The Accelerator runs for 6 weeks, live with Vijender [s3.1-0].", ["s3.1-0"], acc).ok).toBe(true);
+    expect(checkGrounding("The AI FDE Accelerator is 6 weeks [s3.1-0].", ["s3.1-0"], acc).ok).toBe(true);
+  });
+  it("does not check names on answers with no KB citation, such as job answers", () => {
+    expect(checkGrounding("Your Infosys experience fits this role.", [], new Map(), "React Developer").ok).toBe(true);
   });
 });

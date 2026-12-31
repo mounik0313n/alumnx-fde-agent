@@ -8,6 +8,7 @@ import { getSession } from "@/server/auth/session";
 import { runChat, type ChatOutcome } from "@/server/agent/run";
 import { eventIdsFor, handleEvent, sweep } from "@/server/worker/handlers";
 import { publishEvents, queueEnabled } from "@/server/worker/queue";
+import { errorText } from "@/server/llm/errors";
 import { UserFacingError, type ChatEvent } from "@/server/types";
 
 export const maxDuration = 60;
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
         // Limits and bad input are expected; only real failures are logged, with ids to trace them.
         if (!(e instanceof UserFacingError)) {
           console.error(JSON.stringify({ msg: "chat failed", reqId, userId: session.userId, conversationId: meta?.conversationId,
-            error: String((e as Error)?.message ?? e).slice(0, 500) }));
+            error: errorText(e).slice(0, 500) }));
         }
         // The question was already saved: save the failure too, so the chat never shows a question with no reply.
         if (meta) {

@@ -2,6 +2,7 @@ import { GoogleGenAI, FunctionCallingConfigMode, type Content, type FunctionCall
 import { addSpend } from "@/server/infra/limits";
 import { limiter } from "@/server/infra/redis";
 import { sql } from "@/server/infra/db";
+import { isQuota, isRetryable, isUnavailable } from "./errors";
 
 // Price per 1M tokens in USD (input, output). Thinking tokens are billed as output.
 // One chat model for every step (planning a tool call, answering, resume profile, job re-rank, sentiment, summary).
@@ -12,8 +13,17 @@ export const PRICES: Record<string, [number, number]> = {
   [EMBED_MODEL]: [0.15, 0],
 };
 
-/** Quota exceeded (429): retrying the same call at once is pointless. */
-const quotaHit = (e: unknown) => /429|RESOURCE_EXHAUSTED/.test(String((e as Error)?.message ?? e));
+/**
+ * How long to wait before retry number `attempt` (1 or 2), or -1 for no retry. A quota error is never retried
+ * at once. A relay outage (5xx, connection reset) gets two retries, 1 s and 2.5 s apart, enough to ride out a
+ * proxy restart blip; anything else retryable gets one retry after 0.7 s.
+ */
+function retryWait(e: unknown, attempt: number): number {
+  if (isQuota(e)) return -1;
+  if (isUnavailable(e)) return attempt === 1 ? 1000 : 2500;
+  return attempt === 1 ? 700 : -1;
+}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export type Stage =
   | "agent" | "agent_retry" | "resume_profile" | "job_rerank"
@@ -70,10 +80,7 @@ async function logUsage(u: Usage, ctx: UsageCtx) {
   await addSpend(ctx.userId, u.costUsd).catch((e) => console.error("spend counter failed", e));
 }
 
-function retryable(e: unknown) {
-  const s = String((e as { status?: number })?.status ?? (e as Error)?.message ?? "");
-  return /429|500|502|503|504|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded|timeout|aborted/i.test(s);
-}
+const retryable = isRetryable;
 
 type GenArgs = {
   stage: Stage;
@@ -146,8 +153,8 @@ const BACKGROUND = new Set(["sentiment", "summary"]);
 export async function generate<T = string>(a: GenArgs): Promise<{ text: string; data: T; usage: Usage }> {
   const model = a.model;
   let lastErr: unknown;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) { const w = retryWait(lastErr, attempt); if (w < 0) break; await sleep(w); }
     const t0 = Date.now();
     try {
       await relaySlot(BACKGROUND.has(a.stage) ? 0 : 10_000);
@@ -182,8 +189,8 @@ export function stream(a: GenArgs) {
   async function* run(): AsyncGenerator<string> {
     const model = a.model;
     let lastErr: unknown;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt === 1) { if (quotaHit(lastErr)) break; await new Promise((r) => setTimeout(r, 700)); }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt > 0) { const w = retryWait(lastErr, attempt); if (w < 0) break; await sleep(w); }
       // Wait for a slot first: the first-token and total timers must not count time spent queueing.
       try { await relaySlot(); } catch (e) { lastErr = e; break; }
       const t0 = Date.now();

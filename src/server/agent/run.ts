@@ -275,7 +275,11 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
       const how = jobsRan && !retrieved.size
         ? "using only facts written in the job results, with no citation markers"
         : "using only facts written in the tool results, citing their chunk ids,";
-      contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again ${how} or say you don't have that information.` }] });
+      // Keep what is backed: a refusal is only for when nothing is. Names get their own hint, since the usual fix is
+      // citing the chunk that mentions them or dropping that sentence, not refusing the whole question.
+      const names = missingFacts.filter((f) => f.startsWith("k:")).map((f) => f.slice(2));
+      const nameHint = names.length ? ` For ${names.join(", ")}: cite a chunk that mentions it, or leave it out.` : "";
+      contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again ${how} and keep every part that is backed.${nameHint} Say you don't have that information only if nothing in the results answers the question.` }] });
       const again = yield* agent(false, 0, "agent_retry");
       const ids = citedIn(again);
       if (!problems(again, ids).length) { display = tidy(again.replace(MARKER, "")).trim(); cited = valid(ids); groundingAction = "retry_pass"; }

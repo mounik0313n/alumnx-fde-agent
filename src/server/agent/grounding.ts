@@ -1,5 +1,5 @@
-// Grounding check: every cited chunk must have been retrieved, and every
-// number, date, amount, percentage and email in the answer must appear in the cited text.
+// Grounding check: every cited chunk must have been retrieved, and every number, date, duration,
+// amount, percentage and email in the answer, and every Knowledge Base name it uses, must appear in the cited text.
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
@@ -55,6 +55,37 @@ export function extractFacts(text: string): Set<string> {
   return facts;
 }
 
+/**
+ * Names from the Knowledge Base that an answer can mix up: programs, plans, projects, people, organisations, places.
+ * A KB answer that uses one must cite a chunk (title or text) that contains it, so "the Mentorship is 6 weeks",
+ * backed only by an Accelerator chunk, is caught even though it has the right number. Matched by the distinctive word,
+ * so "the Accelerator" and "AI FDE Accelerator" are the same name. A unit test keeps every entry present in the KB.
+ */
+export const KB_NAMES: [string, RegExp][] = [
+  ["AI FDE Accelerator", /\baccelerator\b/],
+  ["Personalised AI Mentorship", /\bmentorship\b/],
+  ["Placement Support plan", /\bplacement support\b/],
+  ["FDE Talent Hunt", /\btalent hunt\b/],
+  ["AI Orchard Agent", /\borchard\b/],
+  ["Pet Store WhatsApp Agent", /\bpet store\b/],
+  ["Vijender Pochampally", /\b(?:vijender|pochampally)\b/],
+  ["IIT Guwahati", /\biit guwahati\b/],
+  ["SIBM Pune", /\b(?:sibm|symbiosis)\b/],
+  ["TCS", /\btcs\b/],
+  ["Infosys", /\binfosys\b/],
+  ["EPAM", /\bepam\b/],
+  ["BuzzBoard", /\bbuzzboard\b/],
+  ["HighRadius", /\bhighradius\b/],
+  ["Hyderabad", /\bhyderabad\b/],
+  ["CS Coworking Spaces", /\bco-?working\b/],
+];
+
+/** The KB names a text mentions, as "k:<name>". */
+export function namesIn(text: string): Set<string> {
+  const t = text.toLowerCase().replace(/personalized/g, "personalised");
+  return new Set(KB_NAMES.filter(([, re]) => re.test(t)).map(([name]) => `k:${name}`));
+}
+
 export type GroundingResult = { ok: boolean; badCitations: string[]; missingFacts: string[] };
 
 /**
@@ -70,5 +101,10 @@ export function checkGrounding(answer: string, cited: string[], retrieved: Map<s
   const allowed = extractFacts(sourceText);
   const answerFacts = extractFacts(answer.replace(/\[[a-z0-9.\-, ]+\]/gi, " "));
   const missingFacts = [...answerFacts].filter((f) => !allowed.has(f));
+  // Names are checked on KB answers only: a job answer may name the candidate's past employers from the resume.
+  if (cited.some((id) => retrieved.has(id))) {
+    const known = namesIn(sourceText);
+    missingFacts.push(...[...namesIn(answer)].filter((n) => !known.has(n)));
+  }
   return { ok: missingFacts.length === 0, badCitations, missingFacts };
 }

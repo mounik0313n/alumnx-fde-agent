@@ -1,0 +1,729 @@
+{
+ "captured": "2027-01-01, Alumnx Jobs MCP search only, public listings",
+ "profile": {
+  "headline": "AI Engineer",
+  "yearsExperience": 3,
+  "skills": [
+   "python",
+   "typescript",
+   "sql",
+   "llm apis",
+   "rag",
+   "embeddings",
+   "langchain",
+   "langgraph",
+   "prompt engineering",
+   "postgresql",
+   "pgvector",
+   "pinecone",
+   "redis",
+   "pandas",
+   "fastapi",
+   "docker",
+   "aws",
+   "github actions",
+   "react",
+   "nextjs"
+  ],
+  "roles": [
+   "ai engineer",
+   "forward deployed engineer"
+  ],
+  "locations": [
+   "Hyderabad, India"
+  ],
+  "education": [],
+  "summary": "AI engineer, 3 years, LLM apps in Python, RAG and agents."
+ },
+ "portalOrder": [
+  "7896e8d9",
+  "c82517c3",
+  "7e2ea04a",
+  "57937cd2",
+  "bcdb0d9f",
+  "65625666",
+  "c84766ba",
+  "32090039",
+  "c311aeb4",
+  "48c5c03c",
+  "fc6984e5",
+  "e344ff8f",
+  "db5d083d",
+  "c04431a0",
+  "8dd26192"
+ ],
+ "jobs": [
+  {
+   "id": "7896e8d9",
+   "title": "AI Automation Engineer",
+   "company": "DataBeat",
+   "location": "Hyderabad, India | India",
+   "experienceText": "0-3 yrs",
+   "minYears": 0,
+   "maxYears": 3,
+   "skills": [
+    "python",
+    "sql",
+    "langchain",
+    "fastapi",
+    "langgraph"
+   ],
+   "url": "https://alumnx.com/jobs/7896e8d9",
+   "sources": [
+    "resume"
+   ],
+   "label": 2
+  },
+  {
+   "id": "c82517c3",
+   "title": "Forward Deployed Engineer – Agentic AI",
+   "company": "PRISM",
+   "location": "Gurugram, India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "langchain",
+    "langgraph",
+    "google adk",
+    "llms"
+   ],
+   "url": "https://alumnx.com/jobs/c82517c3",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "7e2ea04a",
+   "title": "Trainee - AI (Freshers)",
+   "company": "YASH Technologies",
+   "location": "Bengaluru, India",
+   "mode": "office",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "generative ai",
+    "llms",
+    "rag",
+    "vector databases"
+   ],
+   "url": "https://alumnx.com/jobs/7e2ea04a",
+   "sources": [
+    "resume",
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "57937cd2",
+   "title": "AI Engineer",
+   "company": "Orison InfoSystem",
+   "location": "India",
+   "experienceText": "2-5 yrs",
+   "minYears": 2,
+   "maxYears": 5,
+   "skills": [
+    "python",
+    "machine learning",
+    "llm apis",
+    "rag",
+    "vector databases"
+   ],
+   "url": "https://alumnx.com/jobs/57937cd2",
+   "sources": [
+    "resume"
+   ],
+   "label": 2
+  },
+  {
+   "id": "bcdb0d9f",
+   "title": "AI Engineer (Manufacturing Engineering)",
+   "company": "Airbus India Private Limited",
+   "location": "India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "generative ai",
+    "agentic ai",
+    "machine learning",
+    "deep learning"
+   ],
+   "url": "https://alumnx.com/jobs/bcdb0d9f",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "65625666",
+   "title": "Forward Deployed Software Engineer",
+   "company": "Heizen",
+   "location": "Hyderabad, India | India",
+   "experienceText": "0-4 yrs",
+   "minYears": 0,
+   "maxYears": 4,
+   "skills": [
+    "python",
+    "javascript",
+    "typescript",
+    "sql",
+    "rest apis"
+   ],
+   "url": "https://alumnx.com/jobs/65625666",
+   "sources": [
+    "resume"
+   ],
+   "label": 2
+  },
+  {
+   "id": "c84766ba",
+   "title": "AI Engineer",
+   "company": "ProcIndex",
+   "location": "India",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [
+    "typescript",
+    "node.js",
+    "llm apis",
+    "tool calling",
+    "workflow orchestration"
+   ],
+   "url": "https://alumnx.com/jobs/c84766ba",
+   "sources": [
+    "resume"
+   ],
+   "label": 2
+  },
+  {
+   "id": "32090039",
+   "title": "Software Development Engineer Intern",
+   "company": "Heizen",
+   "location": "Hyderabad, India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "javascript",
+    "typescript",
+    "python",
+    "react",
+    "next.js"
+   ],
+   "url": "https://alumnx.com/jobs/32090039",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "c311aeb4",
+   "title": "AI/ML Intern",
+   "company": "IQVIA",
+   "location": "India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "machine learning",
+    "statistics",
+    "pandas",
+    "numpy"
+   ],
+   "url": "https://alumnx.com/jobs/c311aeb4",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "48c5c03c",
+   "title": "AI Engineer - Agent Cognitive Core",
+   "company": "Confidential Stealth AI Startup (via Hirekra)",
+   "location": "Bengaluru, India",
+   "mode": "office",
+   "experienceText": "3-5 yrs",
+   "minYears": 3,
+   "maxYears": 5,
+   "skills": [
+    "ai agents",
+    "context engineering",
+    "agent memory",
+    "multi-agent systems",
+    "evals"
+   ],
+   "url": "https://alumnx.com/jobs/48c5c03c",
+   "sources": [
+    "resume",
+    "kw:ai engineer"
+   ],
+   "label": 2
+  },
+  {
+   "id": "fc6984e5",
+   "title": "Founding Backend Engineer",
+   "company": "Cnvrted",
+   "location": "Bangalore, India",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [
+    "postgres",
+    "vector search",
+    "llm pipelines",
+    "rag",
+    "mcp"
+   ],
+   "url": "https://alumnx.com/jobs/fc6984e5",
+   "sources": [
+    "resume"
+   ],
+   "label": 1
+  },
+  {
+   "id": "e344ff8f",
+   "title": "Founder's Office (AI-Native Operations)",
+   "company": "Bolna",
+   "location": "Bengaluru, India",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [
+    "multi-agent systems",
+    "systems thinking",
+    "ai agents",
+    "product instincts",
+    "engineering"
+   ],
+   "url": "https://alumnx.com/jobs/e344ff8f",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "db5d083d",
+   "title": "Data Engineer",
+   "company": "Kutlerri.ai",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [
+    "data engineering",
+    "sql",
+    "python",
+    "data pipelines"
+   ],
+   "url": "https://alumnx.com/jobs/db5d083d",
+   "sources": [
+    "resume",
+    "kw:forward deployed engineer"
+   ],
+   "label": 1
+  },
+  {
+   "id": "c04431a0",
+   "title": "Forward Deployed Engineer (Agentic AI)",
+   "company": "Confidential Company",
+   "location": "India",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [
+    "ai agents",
+    "openai api",
+    "agent orchestration",
+    "apis",
+    "workflow automation"
+   ],
+   "url": "https://alumnx.com/jobs/c04431a0",
+   "sources": [
+    "resume"
+   ],
+   "label": 2
+  },
+  {
+   "id": "8dd26192",
+   "title": "TV Partner Engineer, YouTube",
+   "company": "Google (YouTube)",
+   "location": "Bengaluru, India | India",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [
+    "javascript",
+    "html",
+    "css",
+    "python",
+    "java"
+   ],
+   "url": "https://alumnx.com/jobs/8dd26192",
+   "sources": [
+    "resume"
+   ],
+   "label": 1
+  },
+  {
+   "id": "19156a00",
+   "title": "AI Architect / AI Lead (Agentic AI & GenAI)",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "hybrid",
+   "experienceText": "12+ yrs",
+   "minYears": 12,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/19156a00",
+   "sources": [
+    "kw:ai engineer",
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "cb42a442",
+   "title": "AI Engineer Co-op (Spring 2027)",
+   "company": "",
+   "location": "San Francisco, United States | India",
+   "mode": "office",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/cb42a442",
+   "sources": [
+    "kw:ai engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "e6004ce9",
+   "title": "AI Engineer Intern (Summer 2027)",
+   "company": "",
+   "location": "San Francisco, United States",
+   "mode": "office",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/e6004ce9",
+   "sources": [
+    "kw:ai engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "312f2425",
+   "title": "Founding AI Engineer",
+   "company": "",
+   "location": "San Francisco, United States",
+   "mode": "office",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/312f2425",
+   "sources": [
+    "kw:ai engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "c9d276a8",
+   "title": "Forward Deployed Engineer - AI",
+   "company": "",
+   "location": "Bengaluru, India | Chennai, India | Mumbai, India",
+   "mode": "hybrid",
+   "experienceText": "3-7 yrs",
+   "minYears": 3,
+   "maxYears": 7,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/c9d276a8",
+   "sources": [
+    "kw:ai engineer",
+    "kw:forward deployed engineer"
+   ],
+   "label": 2
+  },
+  {
+   "id": "c1763546",
+   "title": "AI Engineer Intern (Content Engine)",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "hybrid",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/c1763546",
+   "sources": [
+    "kw:ai engineer",
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "6c5155e8",
+   "title": "AI Engineer - AI & Automation",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "hybrid",
+   "experienceText": "4-8 yrs",
+   "minYears": 4,
+   "maxYears": 8,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/6c5155e8",
+   "sources": [
+    "kw:ai engineer",
+    "kw:python"
+   ],
+   "label": 1
+  },
+  {
+   "id": "46653489",
+   "title": "Senior AI Engineer (Microsoft Security)",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "6+ yrs",
+   "minYears": 6,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/46653489",
+   "sources": [
+    "kw:ai engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "8dd0c91d",
+   "title": "Senior AI/ML Engineer",
+   "company": "",
+   "location": "Bengaluru, India | India",
+   "mode": "office",
+   "experienceText": "10+ yrs",
+   "minYears": 10,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/8dd0c91d",
+   "sources": [
+    "kw:ai engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "0beb6caa",
+   "title": "AI Engineering Manager",
+   "company": "",
+   "location": "Gurugram, India",
+   "mode": "office",
+   "experienceText": "2-10 yrs",
+   "minYears": 2,
+   "maxYears": 10,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/0beb6caa",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "bde6949c",
+   "title": "Forward Deployed Engineer (Data Science)",
+   "company": "",
+   "location": "India",
+   "mode": "remote",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/bde6949c",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 2
+  },
+  {
+   "id": "4d66f8ca",
+   "title": "Forward Deployed Engineer",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/4d66f8ca",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 2
+  },
+  {
+   "id": "1e773586",
+   "title": "Founding Engineer",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/1e773586",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 1
+  },
+  {
+   "id": "53022d0c",
+   "title": "Product Manager",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/53022d0c",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "f48c609b",
+   "title": "AI Engineer",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/f48c609b",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 2
+  },
+  {
+   "id": "1b16c61c",
+   "title": "Business Development Manager",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/1b16c61c",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "200d26bd",
+   "title": "Chief of Staff to Founders",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/200d26bd",
+   "sources": [
+    "kw:forward deployed engineer"
+   ],
+   "label": 0
+  },
+  {
+   "id": "f9e475f8",
+   "title": "AI/ML Engineer (GenAI), Mid Level",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "hybrid",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/f9e475f8",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 1
+  },
+  {
+   "id": "1453e0b7",
+   "title": "ML Engineer - Computer Vision Research",
+   "company": "",
+   "location": "Noida, India",
+   "mode": "office",
+   "experienceText": "0-1 yrs",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/1453e0b7",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "aa5fb1b9",
+   "title": "Full-Stack Agentic AI Developer",
+   "company": "",
+   "location": "Dubai, United Arab Emirates",
+   "mode": "office",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/aa5fb1b9",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "28d7fca5",
+   "title": "ML Content Engineer (Intern)",
+   "company": "",
+   "location": "Delhi, India | Bengaluru, India",
+   "mode": "office",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/28d7fca5",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "307de6f5",
+   "title": "Senior AI Platform Engineer",
+   "company": "",
+   "location": "Pune, India",
+   "mode": "hybrid",
+   "experienceText": "7+ yrs",
+   "minYears": 7,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/307de6f5",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 0
+  },
+  {
+   "id": "42070e8d",
+   "title": "AI Agent Engineer",
+   "company": "",
+   "location": "Bengaluru, India | Hyderabad, India",
+   "mode": "hybrid",
+   "experienceText": "5-8 yrs",
+   "minYears": 5,
+   "maxYears": 8,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/42070e8d",
+   "sources": [
+    "kw:python"
+   ],
+   "label": 1
+  }
+ ]
+}

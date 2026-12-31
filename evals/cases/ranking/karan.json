@@ -1,0 +1,488 @@
+{
+ "captured": "2027-01-01, Alumnx Jobs MCP search only, public listings",
+ "profile": {
+  "headline": "Frontend Developer",
+  "yearsExperience": 1.5,
+  "skills": [
+   "javascript",
+   "typescript",
+   "html",
+   "css",
+   "react",
+   "nextjs",
+   "redux toolkit",
+   "tailwind",
+   "jest",
+   "playwright",
+   "node.js",
+   "express",
+   "rest apis",
+   "mongodb",
+   "git",
+   "figma"
+  ],
+  "roles": [
+   "frontend developer",
+   "react developer"
+  ],
+  "locations": [
+   "Pune, India",
+   "Remote"
+  ],
+  "education": [],
+  "summary": "Frontend developer, 1.5 years, React and TypeScript, open to remote."
+ },
+ "portalOrder": [
+  "789ce61e",
+  "c82517c3",
+  "c84766ba",
+  "32090039",
+  "57937cd2",
+  "bcdb0d9f",
+  "aa5fb1b9",
+  "8dd26192",
+  "7e2ea04a",
+  "b589b61d",
+  "088f11c8",
+  "48c5c03c",
+  "c04431a0",
+  "e9c3c4b5",
+  "3a7dc7a3"
+ ],
+ "jobs": [
+  {
+   "id": "789ce61e",
+   "title": "AI-Native Engineering Lead",
+   "company": "Digibility Solutions",
+   "location": "Pune, India | India",
+   "experienceText": "5-8 yrs",
+   "minYears": 5,
+   "maxYears": 8,
+   "skills": [
+    "react",
+    "next.js",
+    "typescript",
+    "node.js",
+    "firebase"
+   ],
+   "url": "https://alumnx.com/jobs/789ce61e",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "c82517c3",
+   "title": "Forward Deployed Engineer – Agentic AI",
+   "company": "PRISM",
+   "location": "Gurugram, India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "langchain",
+    "langgraph",
+    "google adk",
+    "llms"
+   ],
+   "url": "https://alumnx.com/jobs/c82517c3",
+   "sources": [
+    "resume"
+   ],
+   "label": 1
+  },
+  {
+   "id": "c84766ba",
+   "title": "AI Engineer",
+   "company": "ProcIndex",
+   "location": "India",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [
+    "typescript",
+    "node.js",
+    "llm apis",
+    "tool calling",
+    "workflow orchestration"
+   ],
+   "url": "https://alumnx.com/jobs/c84766ba",
+   "sources": [
+    "resume"
+   ],
+   "label": 1
+  },
+  {
+   "id": "32090039",
+   "title": "Software Development Engineer Intern",
+   "company": "Heizen",
+   "location": "Hyderabad, India",
+   "mode": "remote",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "javascript",
+    "typescript",
+    "python",
+    "react",
+    "next.js"
+   ],
+   "url": "https://alumnx.com/jobs/32090039",
+   "sources": [
+    "resume",
+    "kw:javascript"
+   ],
+   "label": 1
+  },
+  {
+   "id": "57937cd2",
+   "title": "AI Engineer",
+   "company": "Orison InfoSystem",
+   "location": "India",
+   "experienceText": "2-5 yrs",
+   "minYears": 2,
+   "maxYears": 5,
+   "skills": [
+    "python",
+    "machine learning",
+    "llm apis",
+    "rag",
+    "vector databases"
+   ],
+   "url": "https://alumnx.com/jobs/57937cd2",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "bcdb0d9f",
+   "title": "AI Engineer (Manufacturing Engineering)",
+   "company": "Airbus India Private Limited",
+   "location": "India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "generative ai",
+    "agentic ai",
+    "machine learning",
+    "deep learning"
+   ],
+   "url": "https://alumnx.com/jobs/bcdb0d9f",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "aa5fb1b9",
+   "title": "Full-Stack Agentic AI Developer",
+   "company": "StatusNeo",
+   "location": "Dubai, United Arab Emirates",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [
+    "azure openai",
+    "rag",
+    "python",
+    "fastapi",
+    "react"
+   ],
+   "url": "https://alumnx.com/jobs/aa5fb1b9",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "8dd26192",
+   "title": "TV Partner Engineer, YouTube",
+   "company": "Google (YouTube)",
+   "location": "Bengaluru, India | India",
+   "mode": "office",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [
+    "javascript",
+    "html",
+    "css",
+    "python",
+    "java"
+   ],
+   "url": "https://alumnx.com/jobs/8dd26192",
+   "sources": [
+    "resume",
+    "kw:javascript"
+   ],
+   "label": 1
+  },
+  {
+   "id": "7e2ea04a",
+   "title": "Trainee - AI (Freshers)",
+   "company": "YASH Technologies",
+   "location": "Bengaluru, India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "python",
+    "generative ai",
+    "llms",
+    "rag",
+    "vector databases"
+   ],
+   "url": "https://alumnx.com/jobs/7e2ea04a",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "b589b61d",
+   "title": "AI Engineer (Agentic AI, Copilot Studio, Finance)",
+   "company": "GoDaddy",
+   "location": "India",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [
+    "langchain",
+    "langgraph",
+    "rag",
+    "microsoft copilot studio",
+    "llms"
+   ],
+   "url": "https://alumnx.com/jobs/b589b61d",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "088f11c8",
+   "title": "Forward Deployed Engineer (L4)",
+   "company": "Databricks",
+   "location": "India",
+   "experienceText": "3+ yrs",
+   "minYears": 3,
+   "skills": [
+    "data engineering",
+    "ai",
+    "databricks",
+    "spark",
+    "architecture"
+   ],
+   "url": "https://alumnx.com/jobs/088f11c8",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "48c5c03c",
+   "title": "AI Engineer - Agent Cognitive Core",
+   "company": "Confidential Stealth AI Startup (via Hirekra)",
+   "location": "Bengaluru, India",
+   "experienceText": "3-5 yrs",
+   "minYears": 3,
+   "maxYears": 5,
+   "skills": [
+    "ai agents",
+    "context engineering",
+    "agent memory",
+    "multi-agent systems",
+    "evals"
+   ],
+   "url": "https://alumnx.com/jobs/48c5c03c",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "c04431a0",
+   "title": "Forward Deployed Engineer (Agentic AI)",
+   "company": "Confidential Company",
+   "location": "India",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [
+    "ai agents",
+    "openai api",
+    "agent orchestration",
+    "apis",
+    "workflow automation"
+   ],
+   "url": "https://alumnx.com/jobs/c04431a0",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "e9c3c4b5",
+   "title": "AI Full Stack Engineering Intern",
+   "company": "Think41",
+   "location": "Bengaluru, India | India",
+   "experienceText": "Fresher",
+   "minYears": 0,
+   "maxYears": 1,
+   "skills": [
+    "coding fundamentals",
+    "full stack development",
+    "ai"
+   ],
+   "url": "https://alumnx.com/jobs/e9c3c4b5",
+   "sources": [
+    "resume"
+   ],
+   "label": 1
+  },
+  {
+   "id": "3a7dc7a3",
+   "title": "Data Analytics Manager (AI Engineer)",
+   "company": "Microsoft",
+   "location": "India",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [
+    "python",
+    "llm applications",
+    "rag",
+    "azure machine learning",
+    "ai agents"
+   ],
+   "url": "https://alumnx.com/jobs/3a7dc7a3",
+   "sources": [
+    "resume"
+   ],
+   "label": 0
+  },
+  {
+   "id": "cb48b14e",
+   "title": "Senior Manager, Forward Deployed Engineering (FDE)",
+   "company": "",
+   "location": "India",
+   "mode": "remote",
+   "experienceText": "15+ yrs",
+   "minYears": 15,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/cb48b14e",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 0
+  },
+  {
+   "id": "8656c0ac",
+   "title": "Applied AI Engineer",
+   "company": "",
+   "location": "Delhi, India | Mumbai, India | Bangalore, India",
+   "mode": "hybrid",
+   "experienceText": "5+ yrs",
+   "minYears": 5,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/8656c0ac",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 0
+  },
+  {
+   "id": "65625666",
+   "title": "Forward Deployed Software Engineer",
+   "company": "",
+   "location": "Hyderabad, India | India",
+   "mode": "office",
+   "experienceText": "0-4 yrs",
+   "minYears": 0,
+   "maxYears": 4,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/65625666",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 2
+  },
+  {
+   "id": "6aa88f83",
+   "title": "Senior Forward Deployed Engineer (6+ Years)",
+   "company": "",
+   "location": "India",
+   "mode": "hybrid",
+   "experienceText": "6+ yrs",
+   "minYears": 6,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/6aa88f83",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 0
+  },
+  {
+   "id": "2fab04b8",
+   "title": "Applied AI Architect",
+   "company": "",
+   "location": "Delhi, India | Mumbai, India | Bengaluru, India | Singapore, Singapore",
+   "mode": "hybrid",
+   "experienceText": "8-12 yrs",
+   "minYears": 8,
+   "maxYears": 12,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/2fab04b8",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 0
+  },
+  {
+   "id": "0987ed2c",
+   "title": "SDE – Customer Engineering",
+   "company": "",
+   "location": "India",
+   "mode": "remote",
+   "experienceText": "0-3 yrs",
+   "minYears": 0,
+   "maxYears": 3,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/0987ed2c",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 2
+  },
+  {
+   "id": "65251775",
+   "title": "Software Developer",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "office",
+   "experienceText": "2+ yrs",
+   "minYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/65251775",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 1
+  },
+  {
+   "id": "7c9efc54",
+   "title": "Full Stack Engineer",
+   "company": "",
+   "location": "Bengaluru, India",
+   "mode": "office",
+   "experienceText": "1-2 yrs",
+   "minYears": 1,
+   "maxYears": 2,
+   "skills": [],
+   "url": "https://alumnx.com/jobs/7c9efc54",
+   "sources": [
+    "kw:javascript"
+   ],
+   "label": 2
+  }
+ ]
+}

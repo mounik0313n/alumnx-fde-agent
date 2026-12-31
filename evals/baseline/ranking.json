@@ -1,0 +1,45 @@
+{
+ "live": true,
+ "gates": {
+  "ndcg6": 0.75,
+  "poorInTop3": 0
+ },
+ "cases": [
+  {
+   "case": "karan",
+   "portal": {
+    "ndcg6": 0.206,
+    "strongInTop6": 0,
+    "poorInTop3": 1
+   },
+   "rules": {
+    "ndcg6": 0.773,
+    "strongInTop6": 3,
+    "poorInTop3": 0
+   },
+   "blended": {
+    "ndcg6": 0.85,
+    "strongInTop6": 3,
+    "poorInTop3": 0
+   }
+  },
+  {
+   "case": "riya",
+   "portal": {
+    "ndcg6": 0.541,
+    "strongInTop6": 3,
+    "poorInTop3": 2
+   },
+   "rules": {
+    "ndcg6": 0.913,
+    "strongInTop6": 5,
+    "poorInTop3": 0
+   },
+   "blended": {
+    "ndcg6": 1,
+    "strongInTop6": 6,
+    "poorInTop3": 0
+   }
+  }
+ ]
+}

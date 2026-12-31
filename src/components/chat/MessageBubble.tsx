@@ -64,7 +64,12 @@ export default function MessageBubble({ m, onFeedback, onReport, showDetails }: 
     <div className="rise flex justify-start">
       <div className="group w-full max-w-[94%] space-y-1.5 sm:max-w-[78%]">
         <div className="relative rounded-[1.35rem] rounded-bl-md bg-panel/90 px-4 pb-2 pt-2.5 shadow-[0_10px_30px_-18px_rgba(60,40,20,.35)] ring-1 ring-line/60 backdrop-blur">
-          {m.content ? <Markdown text={m.content} /> : null}
+          {/* A draft is faded until the fact check has passed: if the check rewrites it, the final text simply arrives. */}
+          {m.content ? (
+            <div className={m.pending ? "opacity-60 transition-opacity" : "transition-opacity duration-300"} aria-busy={m.pending || undefined}>
+              <Markdown text={m.content} />
+            </div>
+          ) : null}
           {m.pending && (
             <div className="py-1 text-sm text-muted" aria-live="polite">
               <div className="flex items-center gap-2">
@@ -73,7 +78,7 @@ export default function MessageBubble({ m, onFeedback, onReport, showDetails }: 
                   <span className="dot h-1.5 w-1.5 rounded-full bg-muted" />
                   <span className="dot h-1.5 w-1.5 rounded-full bg-muted" />
                 </span>
-                <span>{m.status || "Typing…"}</span>
+                <span>{m.status || (m.content ? "Checking facts…" : "Typing…")}</span>
               </div>
               {showDetails && <LiveSteps steps={meta.steps} />}
             </div>

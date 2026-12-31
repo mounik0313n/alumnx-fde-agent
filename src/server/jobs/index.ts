@@ -90,12 +90,21 @@ export async function findJobs(profileIn: ResumeProfile | null, resumeText: stri
     return { jobs: [], usages, note: PORTAL_DOWN };
   }
   if (pool.length === 0) return { jobs: [], usages, note: "I couldn't find open roles on the portal that match this resume yet." };
+  return rankPool(profile, pool, ctx, query, usages);
+}
 
+/**
+ * Ranks a pool of portal jobs for a profile: rule scores, the top 15 re-rated by the model, blended, top 6 kept.
+ * `rerank: false` skips the model and ranks on rules alone (the offline ranking eval uses both).
+ */
+export async function rankPool(profile: ResumeProfile, pool: RawJob[], ctx: UsageCtx = {}, query = "",
+  usages: StageUsage[] = [], opts: { rerank?: boolean } = {}): Promise<FindJobsResult> {
   const scored = pool.map((j) => ruleScore(profile, j)).sort((a, b) => b.rule.total - a.rule.total).slice(0, RERANK_POOL);
 
   let rerank = new Map<string, Rerank["jobs"][number]>();
   let note: string | undefined;
-  try {
+  if (opts.rerank === false) note = "Ranked on rules only.";
+  else try {
     const jobsBlock = scored.map((j) => ({
       id: j.id, title: j.title, company: j.company || undefined, location: j.location, mode: j.mode,
       experience: j.experienceText, skills: j.skills.length ? j.skills : undefined,

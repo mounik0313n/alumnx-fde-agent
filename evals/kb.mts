@@ -62,7 +62,7 @@ async function runEval() {
   const results: Row[] = [];
   for (const [n, item] of QUESTIONS.entries()) {
     // The free Gemini tier allows 15 calls a minute and each question makes 2 or 3: pace the run.
-    if (n) await new Promise((r) => setTimeout(r, Number(process.env.EVAL_DELAY_MS ?? 9000)));
+    if (n) await new Promise((r) => setTimeout(r, Number(process.env.EVAL_DELAY_MS ?? 12000)));
     const outcome: { value: ChatOutcome } = { value: null };
     let text = ""; let ttfw = 0; let cost = 0; let action = ""; const t0 = Date.now(); let err = ""; let recall = false;
     try {

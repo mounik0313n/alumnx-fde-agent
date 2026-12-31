@@ -19,7 +19,8 @@
     "user:add": "tsx --env-file=.env.local scripts/setup/add-user.mts",
     "e2e": "tsx scripts/checks/e2e.mts",
     "e2e:flows": "tsx --env-file=.env.local scripts/checks/flows.mts",
-    "qstash:schedule": "tsx --env-file=.env.local scripts/setup/qstash-schedule.mts"
+    "qstash:schedule": "tsx --env-file=.env.local scripts/setup/qstash-schedule.mts",
+    "eval:ranking": "tsx --env-file-if-exists=.env.local evals/ranking.mts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

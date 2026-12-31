@@ -167,6 +167,7 @@ Last run on 31 Dec 2026, on the Alumnx relay key, commit `f4763e8`. The scores, 
 | Prompt injection and safety (`--suite safety`) | 100% | 10 of 10, against the live app |
 | Unit tests (`npm test`) | all | 94, including the agent loop with a scripted model, the fact check, chunking and the eval scorers |
 | Live end-to-end (`npm run e2e`) | all | 27 of 27 on the deployed app |
+| Live user flows (`npm run e2e:flows`) | all | 17 of 17: out-of-KB refusal, follow-ups, keyword jobs, Word resume, "the second one", chats after signing in again, background sentiment |
 
 How the evals score:
 

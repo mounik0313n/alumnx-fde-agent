@@ -62,10 +62,11 @@ async function logUsage(u: Usage, ctx: UsageCtx) {
       output_tokens, thinking_tokens, cost_usd, latency_ms, ok)
       values (${ctx.userId ?? null}, ${ctx.conversationId ?? null}, ${ctx.messageId ?? null}, ${u.stage},
       ${u.model}, ${u.inputTokens}, ${u.outputTokens}, ${u.thinkingTokens}, ${u.costUsd}, ${u.latencyMs}, ${u.ok})`;
-    await addSpend(ctx.userId, u.costUsd);
   } catch (e) {
     console.error("usage log failed", e);
   }
+  // Counted even if the row could not be written, so the daily caps still see the spend.
+  await addSpend(ctx.userId, u.costUsd).catch((e) => console.error("spend counter failed", e));
 }
 
 function retryable(e: unknown) {
@@ -169,9 +170,10 @@ export function stream(a: GenArgs) {
       const cancel = () => ac.abort(new Error("cancelled"));
       if (a.signal?.aborted) cancel();
       a.signal?.addEventListener("abort", cancel, { once: true });
+      let m: Record<string, number | undefined> = {};
+      let logged = false;
       try {
         const it = await ai().models.generateContentStream({ model, contents: a.contents, config: config(a, ac.signal) });
-        let m: Record<string, number | undefined> = {};
         const parts: Part[] = [];
         const calls: FunctionCall[] = [];
         for await (const chunk of it) {
@@ -185,14 +187,18 @@ export function stream(a: GenArgs) {
         }
         clearTimeout(total);
         const usage = usageOf(a, model, m, t0);
-        await logUsage(usage, a.ctx ?? {});
+        await logUsage(usage, a.ctx ?? {}); logged = true;
         resolveDone({ usage, functionCalls: calls, content: { role: "model", parts } });
         return;
       } catch (e) {
         lastErr = e;
-        await logUsage(failed(a, model, t0), a.ctx ?? {});
+        // Tokens the call used before it failed still count against the budget.
+        await logUsage(m.promptTokenCount ? { ...usageOf(a, model, m, t0), ok: false } : failed(a, model, t0), a.ctx ?? {}); logged = true;
         clearTimeout(total); clearTimeout(first);
         if (a.signal?.aborted || yielded || !retryable(e)) break; // cancelled, or never restart a half-sent answer
+      } finally {
+        // The reader stopped early (the generator was returned): stop the call and still count what it used.
+        if (!logged) { clearTimeout(total); clearTimeout(first); ac.abort(new Error("cancelled")); await logUsage({ ...usageOf(a, model, m, t0), ok: false }, a.ctx ?? {}); }
       }
     }
     rejectDone(lastErr);
@@ -207,7 +213,7 @@ export async function embed(texts: string[], task: "RETRIEVAL_QUERY" | "RETRIEVA
   const t0 = Date.now();
   // gemini-embedding-2 takes one text per call, so texts are embedded one by one.
   const one = (text: string) => ai().models.embedContent({
-    model, contents: [{ parts: [{ text }] }], config: { outputDimensionality: 768, taskType: task },
+    model, contents: [{ parts: [{ text }] }], config: { outputDimensionality: 768, taskType: task, abortSignal: AbortSignal.timeout(8000) },
   });
   const vectors: number[][] = [];
   for (const text of texts) {

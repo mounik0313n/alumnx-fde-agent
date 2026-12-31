@@ -16,7 +16,8 @@ let client: Client | null | undefined;
 function qstash(): Client | null {
   if (client !== undefined) return client;
   // QSTASH_URL is the account's region endpoint (the Vercel integration sets it); tokens only work there.
-  client = process.env.QSTASH_TOKEN && workerBase()
+  // Signing keys are required too: without them the worker refuses every delivery, so publishing would strand events.
+  client = process.env.QSTASH_TOKEN && process.env.QSTASH_CURRENT_SIGNING_KEY && process.env.QSTASH_NEXT_SIGNING_KEY && workerBase()
     ? new Client({ token: process.env.QSTASH_TOKEN, baseUrl: process.env.QSTASH_URL || undefined })
     : null;
   return client;

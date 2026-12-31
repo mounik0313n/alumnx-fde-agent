@@ -31,6 +31,14 @@ const citedIn = (t: string) => {
   return ids;
 };
 /** What the model sees of a job: enough to write the intro. The cards (with links) go to the user separately. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// A run must finish inside the 60 s function limit: past this, the costly fact-check retry is skipped.
+const RETRY_DEADLINE_MS = 40_000;
+const REFUSAL_RE = /don'?t have (that |this )?information/i;
+/** The job intro used when the model's own intro fails the fact check: the cards carry the facts. */
+const JOBS_FALLBACK = (n: number) => n
+  ? "Here are the roles I found on the Alumnx job portal, ranked for you. Open a card to see why it fits and to apply."
+  : "I couldn't find matching jobs on the Alumnx job portal right now. Try other keywords, or ask again in a minute.";
 const forModel = (jobs: JobCard[]) => jobs.map(({ title, company, location, experience, score, why, matchedSkills, missingSkills }) =>
   ({ title, company, location, experience, score, why, matchedSkills, missingSkills }));
 
@@ -43,18 +51,21 @@ const forModel = (jobs: JobCard[]) => jobs.map(({ title, company, location, expe
 export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }): AsyncGenerator<ChatEvent> {
   const t0 = Date.now();
   const { session } = input;
-  let message = sanitiseInput(input.message).slice(0, RUN_LIMITS.maxMessageChars);
+  // Cut before normalising, so a huge field is never processed whole.
+  let message = sanitiseInput(input.message.slice(0, RUN_LIMITS.maxMessageChars * 2)).slice(0, RUN_LIMITS.maxMessageChars);
+  // The file name reaches the prompt and the database: bounded, and stripped of brackets that could fake a marker or tag.
+  const fileName = input.file ? sanitiseInput(input.file.name).replace(/[[\]<>]/g, "").slice(0, 100) || "resume" : "";
   if (!message && input.file) message = "Please analyse my resume and find matching jobs.";
   if (!message) throw new UserFacingError("Please type a message.");
-  // Limits and conversation in parallel (each Neon call is a round trip).
   let conversationId = input.conversationId;
-  const [, convRows] = await Promise.all([
-    checkLimits(session.userId, session.role),
-    conversationId
-      ? sql`select summary from core.conversations where id = ${conversationId} and user_id = ${session.userId}`
-      : sql`insert into core.conversations (user_id, title) values (${session.userId},
-          ${(input.file ? `Resume: ${input.file.name}` : message).slice(0, 60)}) returning id, summary`,
-  ]);
+  if (conversationId && !UUID.test(conversationId)) throw new UserFacingError("That conversation was not found.");
+  // Limits first: a request that is turned away must not create a conversation row.
+  await checkLimits(session.userId, session.role);
+  const convRows = conversationId
+    ? await sql`select summary from core.conversations where id = ${conversationId} and user_id = ${session.userId}`
+    // The title never carries the file name (it can be a person's name); the worker writes a real title later.
+    : await sql`insert into core.conversations (user_id, title) values (${session.userId},
+        ${(input.file ? "Resume review" : message).slice(0, 60)}) returning id, summary`;
   const conv = convRows[0] as { id?: string; summary: string | null } | undefined;
   if (!conv) throw new UserFacingError("That conversation was not found.");
   conversationId ??= conv.id!;
@@ -67,7 +78,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   const assistantMessageId = randomUUID();
   // Promise.resolve runs the Neon query exactly once (its query object re-runs on every await).
   const userSaved = Promise.resolve(sql`insert into core.messages (id, conversation_id, role, content, meta)
-    values (${userMessageId}, ${conversationId}, 'user', ${message}, ${JSON.stringify(input.file ? { attachment: input.file.name } : {})})`);
+    values (${userMessageId}, ${conversationId}, 'user', ${message}, ${JSON.stringify(input.file ? { attachment: fileName } : {})})`);
   userSaved.catch(() => {});
   yield { type: "meta", conversationId, userMessageId, assistantMessageId };
 
@@ -90,7 +101,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
   const contents: Content[] = past.map((m) => ({ role: m.role === "user" ? "user" : "model", parts: [{ text: m.content.slice(0, 1500) }] }));
   contents.push({ role: "user", parts: [{ text: [
     conv.summary ? `<conversation_summary>${conv.summary}</conversation_summary>` : "",
-    input.file ? `[The user attached a resume: ${input.file.name}]` : "",
+    input.file ? `[The user attached a resume: ${fileName}]` : "",
     message,
   ].filter(Boolean).join("\n") }] });
 
@@ -141,7 +152,7 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     if (name === "find_jobs_for_resume") {
       if (input.file && !resumeRead) {
         yield { type: "status", text: "Reading your resume" };
-        resumeText = stripContactDetails(await extractResumeText(input.file, ctx, usages));
+        resumeText = stripContactDetails(await extractResumeText(input.file));
         resumeRead = true;
         guardrails.push("contact_details_removed");
         const r = await buildProfile(resumeText, ctx);
@@ -225,29 +236,40 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
 
   // Grounding check: every cited id was returned by a tool in this run, and every number, date and email in the
   // answer appears in the cited chunks (or in the job data or the user's own message).
-  const trusted = `support@alumnx.com\n${message}\n${JSON.stringify(profile ?? {})}\n${JSON.stringify(jobs)}`;
+  // Trusted text besides the cited chunks: job data from the portal (without the model-written "why"), the profile,
+  // and the user's own words. The user's words count only in an answer that cites no KB chunk, so "Is the fee
+  // 99,999?" cannot make "Yes, 99,999 [s3-0]" pass.
+  const jobFacts = JSON.stringify(jobs.map(({ why: _why, ...j }) => j));
+  const trustedFor = (ids: Set<string>) => `support@alumnx.com\n${ids.size ? "" : message}\n${JSON.stringify(profile ?? {})}\n${jobFacts}`;
   const sources = () => new Map([...retrieved].map(([id, h]) => [id, `${h.section}\n${h.content}`]));
   let cited = citedIn(answer);
   let display = tidy(answer.replace(MARKER, "")).trim();
   let groundingAction: GroundingAction = "pass";
-  // An answer written after a KB search must cite what it used. An uncited answer has no numbers to check and could
-  // come from the model's general knowledge, so it is treated like a failed check (unless it says the KB lacks it).
+  // An answer written after a KB search must cite a chunk it was given. An uncited answer has no numbers to check and
+  // could come from the model's general knowledge, so it fails (unless it says the KB lacks it). Made-up ids don't count.
+  const valid = (ids: Set<string>) => new Set([...ids].filter((id) => retrieved.has(id)));
   const uncited = (text: string, ids: Set<string>) =>
-    retrieved.size > 0 && !jobsRan && ids.size === 0 && !/don'?t have (that |this )?information/i.test(text);
-  const g = checkGrounding(answer, [...cited], sources(), trusted);
-  const missingFacts = [...g.missingFacts, ...g.badCitations, ...(uncited(answer, cited) ? ["no citation"] : [])];
-  if (!g.ok || uncited(answer, cited)) {
+    retrieved.size > 0 && !jobsRan && valid(ids).size === 0 && !REFUSAL_RE.test(text);
+  /** Why an answer fails the check: missing facts, citations to chunks it was not given, no citation, or no text. */
+  const problems = (text: string, ids: Set<string>) => {
+    const g = checkGrounding(text, [...ids], sources(), trustedFor(valid(ids)));
+    return [...g.missingFacts, ...g.badCitations.map((id) => `unknown source ${id}`),
+      ...(uncited(text, ids) ? ["no citation"] : []), ...(text.replace(MARKER, "").trim() ? [] : ["empty answer"])];
+  };
+  const missingFacts = problems(answer, cited);
+  if (missingFacts.length) {
     yield { type: "status", text: "Double-checking the facts" };
+    const fallback = jobsRan ? JOBS_FALLBACK(jobs.length) : SAFE_REFUSAL;
     try {
-      contents.push({ role: "model", parts: [{ text: answer }] });
+      if (Date.now() - t0 > RETRY_DEADLINE_MS) throw new Error("no time left for a retry");
+      contents.push({ role: "model", parts: [{ text: answer || "(no answer)" }] });
       contents.push({ role: "user", parts: [{ text: `Your answer is not backed by the tool results (${missingFacts.join(", ")}). Answer again using only facts written in the tool results, citing their chunk ids, or say you don't have that information.` }] });
       const again = yield* agent(false, 0, "agent_retry");
       const ids = citedIn(again);
-      const g2 = checkGrounding(again, [...ids], sources(), trusted);
-      if (g2.ok && !uncited(again, ids)) { display = tidy(again.replace(MARKER, "")).trim(); cited = ids; groundingAction = "retry_pass"; }
-      else { display = SAFE_REFUSAL; cited = new Set(); groundingAction = "refused"; }
+      if (!problems(again, ids).length) { display = tidy(again.replace(MARKER, "")).trim(); cited = valid(ids); groundingAction = "retry_pass"; }
+      else { display = fallback; cited = new Set(); groundingAction = "refused"; }
     } catch {
-      display = SAFE_REFUSAL; cited = new Set(); groundingAction = "refused";
+      display = fallback; cited = new Set(); groundingAction = "refused";
     }
     yield { type: "replace", text: display };
   }
@@ -262,13 +284,14 @@ export async function* runChat(input: ChatInput, outcome: { value: ChatOutcome }
     display = SAFE_REFUSAL; cited = new Set(); guardrails.push("instruction_leak_blocked");
     yield { type: "replace", text: display };
   }
-  // Output guardrail: no jobs may be presented unless a job tool ran in this message.
-  if (!jobsRan && claimsJobsWithoutData(display, jobs.length, cited.size > 0)) {
-    display = NO_JOBS_RAN; cited = new Set(); guardrails.push("unbacked_jobs_blocked");
+  // Output guardrail: no jobs may be presented unless a job tool returned them in this message
+  // (also when the tool ran but the portal returned nothing).
+  if (claimsJobsWithoutData(display, jobs.length, cited.size > 0)) {
+    display = jobsRan ? JOBS_FALLBACK(0) : NO_JOBS_RAN; cited = new Set(); guardrails.push("unbacked_jobs_blocked");
     yield { type: "replace", text: display };
   }
   // Output guardrail: secrets never, and emails or phone numbers only when they came from trusted text.
-  const red = redactOutput(display, `${trusted}\n${[...sources().values()].join("\n")}`);
+  const red = redactOutput(display, `${trustedFor(new Set())}\n${[...sources().values()].join("\n")}`);
   if (red.redacted.length) {
     display = red.text; guardrails.push(...new Set(red.redacted.map((x) => `${x}_redacted`)));
     yield { type: "replace", text: display };

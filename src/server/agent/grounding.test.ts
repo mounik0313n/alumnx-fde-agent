@@ -14,6 +14,11 @@ describe("extractFacts", () => {
     expect([...extractFacts("₹25,000")]).toEqual([...extractFacts("25000 INR")]);
     expect(extractFacts("Rs 1.5 lakh").has("n:150000")).toBe(true);
   });
+  it("reads counts with a unit, in digits or words", () => {
+    expect(extractFacts("a live 6-week program").has("u:6-week")).toBe(true);
+    expect(extractFacts("six weeks, live").has("u:6-week")).toBe(true);
+    expect(extractFacts("about 4 to 5 hours a day").has("u:5-hour")).toBe(true);
+  });
   it("ignores list numbering", () => {
     expect(extractFacts("1. Learn RAG\n2. Build agents").size).toBe(0);
   });
@@ -38,6 +43,11 @@ describe("checkGrounding", () => {
   });
   it("fails a number taken from an uncited chunk", () => {
     expect(checkGrounding("90% get placed [s6-0].", ["s6-0"], kb).ok).toBe(false);
+  });
+  it("fails a wrong duration and passes the right one", () => {
+    const k = new Map([["s3-0", "A live 6-week program. Limited to 5 leaders per cohort."]]);
+    expect(checkGrounding("It runs for 8 weeks [s3-0].", ["s3-0"], k).ok).toBe(false);
+    expect(checkGrounding("It is a six-week program for up to 5 leaders [s3-0].", ["s3-0"], k).ok).toBe(true);
   });
   it("allows numbers from the user's own message", () => {
     expect(checkGrounding("With 3 years you fit [s6-0].", ["s6-0"], kb, "I have 3 years").ok).toBe(true);

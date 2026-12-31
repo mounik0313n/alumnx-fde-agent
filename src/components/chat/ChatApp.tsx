@@ -9,7 +9,7 @@ import { fmtUsd, relTime } from "@/lib/format";
 import ThemeToggle from "@/components/ui/ThemeToggle";
 import Logo from "@/components/ui/Logo";
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = 4 * 1024 * 1024;
 const STARTERS = [
   "When does the next cohort start?",
   "How much does the AI FDE Accelerator cost?",
@@ -124,7 +124,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
     setFileError(null);
     if (!f) return;
     if (!isAllowedFile(f)) { setFileError("Please attach a PDF or DOCX file."); return; }
-    if (f.size > MAX_BYTES) { setFileError("That file is over 5 MB. Please attach a smaller one."); return; }
+    if (f.size > MAX_BYTES) { setFileError("That file is over 4 MB. Please attach a smaller one."); return; }
     setFile(f);
     if (!input.trim()) setInput(RESUME_PROMPT);
   }
@@ -298,7 +298,7 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
           <div className="glass flex flex-col items-center rounded-[2rem] px-12 py-10 text-center">
             <span aria-hidden className="orb float h-16 w-16 rounded-full" />
             <p className="display mt-5 text-3xl font-medium text-ink">Drop your resume</p>
-            <p className="mt-1 text-sm text-muted">PDF or DOCX, up to 5 MB · read in memory, not stored</p>
+            <p className="mt-1 text-sm text-muted">PDF or DOCX, up to 4 MB · read in memory, not stored</p>
           </div>
         </div>
       )}
@@ -468,8 +468,8 @@ export default function ChatApp({ username, isAdmin }: { username: string; isAdm
               <input ref={fileRef} type="file" className="hidden"
                 accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 onChange={(e) => pickFile(e.target.files?.[0])} />
-              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach resume (PDF or DOCX, up to 5 MB)"
-                title="Attach resume (PDF or DOCX, up to 5 MB)"
+              <button type="button" onClick={() => fileRef.current?.click()} aria-label="Attach resume (PDF or DOCX, up to 4 MB)"
+                title="Attach resume (PDF or DOCX, up to 4 MB)"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-subtle text-ink-2 transition hover:bg-line">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
                   <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />

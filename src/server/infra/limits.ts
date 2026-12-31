@@ -3,6 +3,8 @@ import { UserFacingError } from "@/server/types";
 import { limiter, redis, spendKey } from "./redis";
 
 const PER_MINUTE = 8;
+// The shared admin is one account for every judge at once, so it gets a wider per-minute window.
+const ADMIN_PER_MINUTE = 24;
 const BUSY = "You're sending messages quickly. Please wait a minute and try again.";
 const USER_CAP = "Today's usage limit for this account is reached. It resets at midnight IST.";
 const ALL_CAP = "The assistant has reached today's overall usage limit. It resets at midnight IST.";
@@ -15,7 +17,7 @@ export async function checkLimits(userId: string, role: "user" | "admin" = "user
   // Global cap: guest accounts are free to create, so the whole app also has a daily ceiling.
   const globalBudget = Number(process.env.GLOBAL_DAILY_BUDGET_USD ?? 3);
 
-  const rl = limiter("msg", PER_MINUTE, "1 m");
+  const rl = role === "admin" ? limiter("msg-admin", ADMIN_PER_MINUTE, "1 m") : limiter("msg", PER_MINUTE, "1 m");
   if (rl) {
     try {
       const [{ success }, spent] = await Promise.all([rl.limit(userId), spendToday(userId)]);
@@ -38,9 +40,22 @@ export async function checkLimits(userId: string, role: "user" | "admin" = "user
       (select coalesce(sum(cost_usd), 0)::float from core.usage
         where created_at > date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata') as all_spent`) as
     { recent: number; spent: number; all_spent: number }[];
-  if (r.recent >= PER_MINUTE) throw new UserFacingError(BUSY);
+  if (r.recent >= (role === "admin" ? ADMIN_PER_MINUTE : PER_MINUTE)) throw new UserFacingError(BUSY);
   if (role !== "admin" && r.spent >= userBudget) throw new UserFacingError(USER_CAP);
   if (r.all_spent >= globalBudget) throw new UserFacingError(ALL_CAP);
+}
+
+/** True when today's global budget is used up. Background work (sentiment, summaries) checks this before spending. */
+export async function overGlobalBudget(): Promise<boolean> {
+  if (process.env.SKIP_LIMITS === "1") return false;
+  const cap = Number(process.env.GLOBAL_DAILY_BUDGET_USD ?? 3);
+  const r0 = redis();
+  if (r0) {
+    try { const a = await r0.get<number | string>(spendKey("all")); if (a !== null) return Number(a) >= cap; } catch { /* use Postgres */ }
+  }
+  const [r] = (await sql`select coalesce(sum(cost_usd), 0)::float as s from core.usage
+    where created_at > date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata'`) as { s: number }[];
+  return r.s >= cap;
 }
 
 /** Today's spend from Redis counters. A missing counter (first use today, or Redis was emptied) is seeded from Postgres. */

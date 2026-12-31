@@ -4,6 +4,7 @@
 import { sql } from "@/server/infra/db";
 import { generate, models } from "@/server/llm/gemini";
 import { CATEGORIES } from "@/server/agent/prompts";
+import { overGlobalBudget } from "@/server/infra/limits";
 
 type MessageCreated = { conversationId: string; userMessageId: string; assistantMessageId: string; turn: number };
 
@@ -56,9 +57,13 @@ async function summary(e: MessageCreated, userId: string) {
 
 /** Processes one event. Returns false when it failed and should be retried (QStash retries on a 5xx). */
 export async function handleEvent(id: number): Promise<boolean> {
-  const [ev] = (await sql`update raw.events set attempts = attempts + 1 where id = ${id} and processed_at is null
+  // Today's budget is used up: leave the event pending (not claimed), and the sweep picks it up tomorrow.
+  if (await overGlobalBudget()) return true;
+  // Claim with a 2-minute lease, so a QStash retry and a sweep never run the same event (and pay for it) twice.
+  const [ev] = (await sql`update raw.events set attempts = attempts + 1, locked_until = now() + interval '2 minutes'
+    where id = ${id} and processed_at is null and (locked_until is null or locked_until < now())
     returning type, payload`) as { type: string; payload: MessageCreated }[];
-  if (!ev) return true; // already processed (a retry or a duplicate delivery)
+  if (!ev) return true; // already processed, or another worker holds it
   try {
     if (ev.type === "message.created") {
       const [u] = (await sql`select user_id from core.conversations where id = ${ev.payload.conversationId}`) as { user_id: string }[];
@@ -69,7 +74,7 @@ export async function handleEvent(id: number): Promise<boolean> {
     await sql`update raw.events set processed_at = now(), last_error = null where id = ${id}`;
     return true;
   } catch (e) {
-    await sql`update raw.events set last_error = ${String((e as Error).message).slice(0, 500)} where id = ${id}`;
+    await sql`update raw.events set last_error = ${String((e as Error).message).slice(0, 500)}, locked_until = null where id = ${id}`;
     return false;
   }
 }

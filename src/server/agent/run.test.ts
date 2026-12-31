@@ -149,6 +149,52 @@ describe("agent loop", () => {
     expect(r.done).toBeTruthy();
   });
 
+  it("does not trust a made-up citation id: retries, then declines", async () => {
+    h.script = [
+      { calls: [{ name: "search_knowledge_base", args: { query: "founder" } }] },
+      { text: "Alumnx was founded by someone else [s9-9]." },
+      { text: "It was founded by a stranger [s8-1]." },
+    ];
+    const r = await run("Who founded Alumnx?");
+    expect(r.done.groundingAction).toBe("refused");
+  });
+
+  it("does not let a number from the user's own question back a KB claim", async () => {
+    h.script = [
+      { calls: [{ name: "search_knowledge_base", args: { query: "fee" } }] },
+      { text: "Yes, the fee is ₹99,999 [s3-0]." },
+      { text: "Yes, ₹99,999 [s3-0]." },
+    ];
+    const r = await run("Is the fee ₹99,999?");
+    expect(r.done.groundingAction).toBe("refused");
+  });
+
+  it("replaces an empty answer instead of saving a blank bubble", async () => {
+    h.script = [{ calls: [{ name: "search_knowledge_base", args: { query: "fee" } }] }, { text: "" }, { text: "" }];
+    const r = await run("What is the fee?");
+    expect(r.done.groundingAction).toBe("refused");
+    expect(r.evs.some((e) => e.type === "replace" && e.text.length > 0)).toBe(true);
+  });
+
+  it("uses a job intro, not the KB refusal, when a job answer fails the check", async () => {
+    h.script = [
+      { calls: [{ name: "find_jobs_by_keyword", args: { keywords: "react" } }] },
+      { text: "This pays ₹40 lakh a year." },
+      { text: "It pays ₹40 lakh." },
+    ];
+    const r = await run("Find React jobs");
+    expect(r.done.groundingAction).toBe("refused");
+    const last = r.evs.filter((e) => e.type === "replace").at(-1) as Extract<ChatEvent, { type: "replace" }>;
+    expect(last.text).toMatch(/roles I found on the Alumnx job portal/);
+  });
+
+  it("checks limits before it creates a conversation", async () => {
+    const { checkLimits } = await import("@/server/infra/limits");
+    vi.mocked(checkLimits).mockRejectedValueOnce(new Error("limit"));
+    await expect(run("hi")).rejects.toThrow("limit");
+    expect(h.queries.some((x) => x.q.includes("insert into core.conversations"))).toBe(false);
+  });
+
   it("saves the tools used, the model and the prompt version with the reply", async () => {
     h.script = [{ calls: [{ name: "find_jobs_by_keyword", args: { keywords: "react developer" } }] }, { text: "I found 1 React job." }];
     await run("Find React developer jobs");

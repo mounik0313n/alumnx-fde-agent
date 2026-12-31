@@ -4,6 +4,11 @@
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH_RE = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 
+const WORD_NUM: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+};
+const UNIT_RE = "(week|month|day|hour|minute|year|leader|session|module|seat)";
+
 /** Pulls comparable facts out of text: dates as "d:18-jan", numbers as "n:25000", emails as "e:...". */
 export function extractFacts(text: string): Set<string> {
   const facts = new Set<string>();
@@ -21,6 +26,12 @@ export function extractFacts(text: string): Set<string> {
   t = t.replace(new RegExp(`\\b${MONTH_RE}\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, "g"), (_, mo, d) => {
     facts.add(`d:${Number(d)}-${month(mo)}`); return " ";
   });
+
+  // Counts with a unit: "6 weeks", "six-week", "5 leaders", "4 to 5 hours". Small numbers are skipped below,
+  // so without this a wrong duration ("8 weeks" when the KB says 6) would pass.
+  for (const m of t.matchAll(new RegExp(`\\b(\\d{1,3}|${Object.keys(WORD_NUM).join("|")})\\s*-?\\s*${UNIT_RE}s?\\b`, "g"))) {
+    facts.add(`u:${WORD_NUM[m[1]] ?? Number(m[1])}-${m[2]}`);
+  }
 
   // Numbers: "₹25,000", "25000 inr", "rs. 1.5 lakh", "40%", "3 years". Lakh and k are expanded.
   for (const m of t.matchAll(/(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|lacs?|k\b|crores?)?/g)) {

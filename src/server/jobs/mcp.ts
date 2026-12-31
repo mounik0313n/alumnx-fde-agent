@@ -40,17 +40,20 @@ export function resetMcpState() {
   clientPromise = null; consecutiveFailures = 0; openUntil = 0;
 }
 
+// The SDK waits 60 s by default; a cold portal must not eat the whole 60 s function budget.
+const CONNECT_TIMEOUT_MS = 5000;
+
 async function connect(): Promise<Client> {
   const raw = process.env.ALUMNX_MCP_URL;
   if (!raw) throw new PortalUnavailableError("jobs portal is not configured");
   const url = new URL(raw);
   try {
     const c = new Client({ name: "alumnx-assistant", version: "0.1.0" });
-    await c.connect(new StreamableHTTPClientTransport(url));
+    await c.connect(new StreamableHTTPClientTransport(url), { timeout: CONNECT_TIMEOUT_MS });
     return c;
   } catch {
     const c = new Client({ name: "alumnx-assistant", version: "0.1.0" });
-    await c.connect(new SSEClientTransport(url));
+    await c.connect(new SSEClientTransport(url), { timeout: CONNECT_TIMEOUT_MS });
     return c;
   }
 }

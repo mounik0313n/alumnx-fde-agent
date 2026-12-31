@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "@/server/infra/db";
 import { chatErrorMessage } from "@/server/chat/errors";
 import { eventFor } from "@/server/auth/visibility";
 import { sameOrigin } from "@/server/auth/security";
@@ -26,17 +28,38 @@ export async function POST(req: Request) {
   };
 
   const outcome: { value: ChatOutcome } = { value: null };
+  const reqId = randomUUID().slice(0, 8);
   const enc = new TextEncoder();
   const body = new ReadableStream({
     async start(controller) {
-      const send = (e: ChatEvent) => controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`));
+      // If the browser goes away, keep running: the reply is still saved (and its cost counted), and shows on return.
+      let open = true;
+      const send = (e: ChatEvent) => {
+        if (!open) return;
+        try { controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)); } catch { open = false; }
+      };
+      let meta: Extract<ChatEvent, { type: "meta" }> | null = null;
       try {
-        for await (const e of runChat(input, outcome)) { const out = eventFor(session, e); if (out) send(out); }
+        for await (const e of runChat(input, outcome)) {
+          if (e.type === "meta") meta = e;
+          const out = eventFor(session, e); if (out) send(out);
+        }
       } catch (e) {
-        console.error("chat failed", e);
-        send({ type: "error", message: chatErrorMessage(e) });
+        const message = chatErrorMessage(e);
+        // Limits and bad input are expected; only real failures are logged, with ids to trace them.
+        if (!(e instanceof UserFacingError)) {
+          console.error(JSON.stringify({ msg: "chat failed", reqId, userId: session.userId, conversationId: meta?.conversationId,
+            error: String((e as Error)?.message ?? e).slice(0, 500) }));
+        }
+        // The question was already saved: save the failure too, so the chat never shows a question with no reply.
+        if (meta) {
+          await sql`insert into core.messages (id, conversation_id, role, content, meta)
+            values (${meta.assistantMessageId}, ${meta.conversationId}, 'assistant', ${message}, ${JSON.stringify({ error: true, reqId })})
+            on conflict (id) do nothing`.catch(() => {});
+        }
+        send({ type: "error", message });
       } finally {
-        controller.close();
+        if (open) try { controller.close(); } catch { /* already closed */ }
       }
     },
   });

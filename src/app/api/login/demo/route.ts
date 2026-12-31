@@ -4,7 +4,8 @@ import { hashIp, sameOrigin } from "@/server/auth/security";
 
 // One-click sample login: { role: "candidate" | "admin" }. Throttled per (hashed) IP so nobody can mint
 // thousands of guest accounts; each guest is still capped by the per-account and global daily budgets.
-const MAX_PER_HOUR = 30;
+// 100 an hour: judges behind one office or venue network share an IP. Spend is bounded by the budgets, not this.
+const MAX_PER_HOUR = 100;
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return Response.json({ error: "Bad origin." }, { status: 403 });

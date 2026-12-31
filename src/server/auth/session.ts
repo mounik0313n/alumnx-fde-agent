@@ -35,7 +35,9 @@ export async function verifyLogin(username: string, password: string): Promise<S
   // Bootstrap admin from env.
   const envHash = process.env.DEMO_PASSWORD_HASH;
   const userOk = sameText(name, (process.env.DEMO_USERNAME ?? "").toLowerCase());
-  const passOk = envHash ? verifyPassword(password, envHash) : sameText(password, process.env.DEMO_PASSWORD ?? "\u0000");
+  // No hash and no (non-empty) password configured: password login for the env admin is off, never "empty matches empty".
+  const plain = process.env.DEMO_PASSWORD ?? "";
+  const passOk = envHash ? verifyPassword(password, envHash) : plain.length > 0 && sameText(password, plain);
   if (!u) verifyPassword(password, DUMMY_HASH); // equalise timing for unknown usernames
   if (!(userOk && passOk) || u?.disabled) return null;
   const r = (await sql`insert into core.users (username, role, last_login_at) values (${process.env.DEMO_USERNAME!}, 'admin', now())

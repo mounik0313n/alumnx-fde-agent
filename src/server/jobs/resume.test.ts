@@ -29,8 +29,8 @@ describe("detectKind / extractResumeText", () => {
   });
   it("rejects wrong types and big files with friendly errors", async () => {
     await expect(extractResumeText(new File(["hello world"], "a.txt"))).rejects.toBeInstanceOf(UserFacingError);
-    const big = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.pdf");
-    await expect(extractResumeText(big)).rejects.toThrow(/5 MB/);
+    const big = new File([new Uint8Array(4 * 1024 * 1024 + 1)], "a.pdf");
+    await expect(extractResumeText(big)).rejects.toThrow(/4 MB/);
   });
 });
 

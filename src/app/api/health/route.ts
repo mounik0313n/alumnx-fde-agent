@@ -6,10 +6,10 @@ import { redisEnabled } from "@/server/infra/redis";
 // and which optional services are on (no secrets, no values).
 export async function GET() {
   const t = Date.now();
-  await sql`select 1`;
+  const db = await sql`select 1`.then(() => true, () => false);
   return Response.json({
-    ok: true, dbMs: Date.now() - t,
+    ok: db, dbMs: Date.now() - t,
     commit: (process.env.VERCEL_GIT_COMMIT_SHA ?? "local").slice(0, 7),
     redis: redisEnabled(), queue: queueEnabled(),
-  });
+  }, { status: db ? 200 : 503 });
 }
